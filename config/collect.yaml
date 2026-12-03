@@ -1,0 +1,69 @@
+# Evidence collection with Ansible (scripts/evidence_collect.py, 2026-12-01). Read only: "show" commands from this list.
+enabled: true           # collect automatically for new incidents (2026-12-01, user approved; network-nms-collect.service)
+ai_feed: true           # put the collected output into the GPT input (outputs leave this server; show run is never collected)
+image: network-nms-ansible:1
+user_env: NMS_SSH_USER             # names of .env variables, never values. 2026-12-01: an existing account the user fills in
+password_env: NMS_SSH_PASSWORD
+enable_env: NMS_SSH_ENABLE         # ASA enable password (optional)
+only_os: [nxos]                    # device types with a login; IOS / ASA have none yet. Empty = all
+telnet_devices: [1F1]              # 2026-12-02: IOS image without SSH; telnet from the NMS server only (collect_telnet.yml). 1F2 avoided (wireless)
+start_after: "2026-12-01T13:43:53+09:00"  # ISO 8601 with offset: incidents detected before this are left alone
+max_age_min: 15                    # only incidents detected this recently
+max_devices: 4                     # per incident
+max_incidents_per_run: 3
+exclude_roles: [wan]               # 2026-11-30: WAN is out of the topology
+exclude_kinds: [eem_test, collection_path_lost]
+device_cooldown_min: 10            # reuse the last output of a device instead of asking again
+sessions_per_cooldown: 3           # inside the cooldown only missing commands are asked, at most this many logins
+daily_max_devices: 200             # device sessions per KST day
+run_timeout_sec: 120
+keep_days: 14
+max_total_mb: 500
+stop_disk_percent: 95
+ai:
+  max_chars: 6000                  # size of the collected part, on top of max_payload_chars
+  max_wait_sec: 150                # hold the first analysis at most this long for the collection
+commands:
+  # <if> = interfaces of the incident on that device (at most 2), <po> = only its port-channels (2026-12-03)
+  common:
+    nxos: [show clock, show interface status]
+    ios: [show clock, show interfaces status]
+    asa: [show clock, show interface ip brief]
+  kinds:
+    # 2026-12-03: every command checked on PNET (CC2 NX-OS 10.5, 1F1 IOL 15.2, read-only) before it was added
+    port_err_disabled:
+      ios: [show interfaces status err-disabled, show interfaces <if> status, show spanning-tree interface <if>, show logging]
+    l2_loop:
+      ios: [show interfaces status err-disabled, show logging, show spanning-tree summary, show spanning-tree detail, show mac address-table dynamic, show interfaces counters, show processes cpu sorted]
+      nxos: [show interface status err-disabled, show spanning-tree summary, show spanning-tree detail, show mac address-table dynamic, show logging last 50]
+    link: &link
+      nxos: [show interface <if>, show port-channel summary, show vpc brief, show logging last 50]
+      ios: [show interfaces <if>, show etherchannel summary, show logging]
+      asa: [show port-channel summary]
+    interface_link_failure: *link
+    port_channel_down:
+      nxos: [show port-channel summary, show interface <if>, show lacp counters interface <po>, show lacp neighbor interface <po>, show vpc brief, show logging last 50]
+      ios: [show etherchannel summary, show interfaces <if>, show logging]
+      asa: [show port-channel summary]
+    redundancy_degraded: *link
+    device_failure_candidate: *link
+    vpc_peer_link_down: &vpc
+      nxos: [show vpc brief, show vpc peer-keepalive, show vpc consistency-parameters global, show port-channel summary, show logging last 50]
+    vpc_keepalive_down: *vpc
+    hsrp_role_change:
+      nxos: [show hsrp brief, show logging last 50]
+      ios: [show standby brief, show logging]
+    mac_flapping:
+      nxos: [show mac address-table dynamic, show spanning-tree summary, show logging last 50]
+      ios: [show mac address-table dynamic, show spanning-tree summary, show logging]
+    cpu_high: &cpu
+      nxos: [show system resources, show processes cpu sort]
+      ios: [show processes cpu sorted]
+      asa: [show cpu usage, show memory]
+    memory_high: *cpu
+    device_restart:
+      nxos: [show version, show system reset-reason, show logging last 50]
+      ios: [show version, show logging]
+      asa: [show version]
+    asa_failover:
+      asa: [show failover]

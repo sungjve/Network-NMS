@@ -1,0 +1,87 @@
+---
+# Bring one err-disabled user port back (IOS access switch over telnet, 2026-12-02). Started by scripts/detector.py
+# (automatic: cause bpduguard on a user port) or by an operator (cause l2_loop with approved_by).
+#   evidence -> still err-disabled for the expected reason? -> shutdown / no shutdown -> 30 s watch -> result
+# dry_run=true sends the evidence commands only and lists what would be sent (the telnet module has no check mode).
+# No write memory. The raw session text goes back; scripts/detector.py masks it and stores the result.
+- name: Port recovery
+  hosts: all
+  gather_facts: false
+  connection: local
+  vars:
+    intf_pattern: '^(Et|Ethernet)[0-9]+/[0-9]+$'
+    prompt: "{{ inventory_hostname }}(\\(config[^)]*\\))?[>#]"
+    dry_run: false
+    approved_by: ""
+    tn: &tn
+      host: "{{ ansible_host }}"
+      user: "{{ lookup('env', 'NMS_USER') }}"
+      password: "{{ lookup('env', 'NMS_PASSWORD') }}"
+      login_prompt: "Username: "
+      password_prompt: "Password: "
+      timeout: 25
+  tasks:
+    - name: Check the input before touching the device
+      ansible.builtin.assert:
+        that:
+          - intf is defined and intf is match(intf_pattern)
+          - cause in ['bpduguard', 'l2_loop']
+          - cause == 'bpduguard' or approved_by | length > 0
+          - event_id is match('^(rem|diag)-[0-9A-Za-z-]{6,64}$')
+        quiet: true
+
+    - name: Steps
+      block:
+        - name: Evidence
+          ansible.netcommon.telnet:
+            <<: *tn
+            prompts: ["{{ prompt }}"]
+            command:
+              - terminal length 0
+              - show interfaces status err-disabled
+              - "show interfaces {{ intf }} status"
+              - "show spanning-tree interface {{ intf }}"
+              - show logging
+          register: evidence
+          no_log: true
+
+        - name: Still err-disabled by BPDU guard?
+          ansible.builtin.set_fact:
+            still: "{{ evidence.stdout is search('(?im)^' ~ (intf | regex_replace('^Ethernet', 'Et') | regex_escape) ~ '\\s.*err-disabled\\s+bpduguard') }}"
+
+        - name: Bring the port back
+          ansible.netcommon.telnet:
+            <<: *tn
+            prompts: ["{{ prompt }}"]
+            command: [terminal length 0, configure terminal, "interface {{ intf }}", shutdown, no shutdown, end]
+          register: change
+          no_log: true
+          when: still and not dry_run
+
+        - name: Watch for 30 seconds
+          ansible.netcommon.telnet:
+            <<: *tn
+            prompts: ["{{ prompt }}"]
+            pause: 5
+            command: "{{ ['terminal length 0'] + ['show interfaces ' ~ intf ~ ' status'] * 6 }}"
+          register: watch
+          no_log: true
+          when: still and not dry_run
+
+        - name: Verdict
+          ansible.builtin.set_fact:
+            verdict: "{{ 'dry_run' if dry_run else ('not_errdisabled' if not still else ('reblocked' if watch.stdout is search('err-disabled') else 'recovered')) }}"
+      rescue:
+        - name: Failed somewhere
+          ansible.builtin.set_fact:
+            verdict: failed
+            failure: "{{ ansible_failed_task.name | default('?') }}: {{ ansible_failed_result.msg | default('unknown') | truncate(200) }}"
+      always:
+        - name: Hand the result back
+          ansible.builtin.copy:
+            dest: "/work/out/{{ inventory_hostname }}.json"
+            mode: "0600"
+            content: "{{ {'status': verdict | default('failed'), 'reason': failure | default(''), 'still_errdisabled': still | default(none),
+                          'evidence': evidence.stdout | default(''), 'watch': watch.stdout | default(''),
+                          'would_send': ['configure terminal', 'interface ' ~ intf, 'shutdown', 'no shutdown', 'end']} | to_json }}"
+          no_log: true

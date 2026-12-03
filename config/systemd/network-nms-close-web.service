@@ -1,0 +1,28 @@
+[Unit]
+Description=Network NMS manual close page (button in Grafana)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+# 2026-11-30: LAN port 3001, approved by the user. Access = Grafana login (Admin/Editor), checked on every request.
+# The only writable file is manual-closes.jsonl. Replacing that file (new inode, e.g. a restore) needs a restart of this service.
+ExecStart=/usr/bin/python3 /root/Network_NMS/scripts/close_web.py --bind 192.168.0.8 --port 3001 --grafana http://192.168.0.8:3000
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=10
+MemoryMax=1G
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+# strict leaves /root writable; this makes it read-only too
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+InaccessiblePaths=-/root/Network_NMS/.env -/root/.ssh -/root/.claude
+ReadWritePaths=/root/Network_NMS/data/incidents/manual-closes.jsonl /root/Network_NMS/data/remediation/approval-requests.jsonl
+
+[Install]
+WantedBy=multi-user.target

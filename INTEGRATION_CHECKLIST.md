@@ -162,6 +162,10 @@ docker logs --since 2m network-nms-alloy-1 2>&1 | grep -iE 'error|listening'
 | N-7 | 사건 이력·AI 결과 Loki 기록(source_kind=incident_summary, record=state/ai/evidence/open/unclassified) | Loki 컨테이너 IP 확인 `docker inspect network-nms-loki-1 --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'` → `config/ai.yaml` `loki_push_url: http://<IP>:3100/loki/api/v1/push`(2026-11-19 `172.18.0.2`로 설정) | Grafana `{source_kind="incident_summary"}`에 결과. 2026-11-20 운영(network) open·unclassified 줄 기록 확인, 합성 사건으로 state·ai·evidence 확인 | Loki는 호스트에 포트를 공개하지 않고, 컨테이너를 다시 만들면 IP가 바뀔 수 있다. 바뀌면 push 실패는 경고로만 남고 분석은 계속된다 | 확인(2026-11-20: 운영 open·unclassified 줄, 합성 사건 state·ai·evidence 줄) |
 | N-8 | 선택한 모델의 JSON 스키마 출력(Structured Outputs strict)과 `max_completion_tokens` 지원 | 합성 사건 1건으로 `--call` 시험 | `ai_results.status=ok`, 스키마 검사 통과(2026-11-19 확인) | 지원하지 않으면 `call_openai()`의 `response_format`·토큰 파라미터. 추론형 모델은 숨은 추론 토큰이 출력 한도를 쓰므로 `max_output_tokens` 조정 | 확인(2026-11-19 합성 실호출 중 성공한 9회 모두 스키마 통과, 30초 타임아웃 1회 제외, gpt-5.5-2026-04-23) |
 | N-9 | 입력 토큰 추정치 | 실제 호출의 `usage.prompt_tokens`와 dry-run `estimated_input_tokens` 비교 | ±30% 안 | `ai_analyze.estimate_tokens()`(문자 수 기반 추정, **제안값**) | 확인(2026-11-19 실측: 추정 대비 -27%~+16%, ±30% 안. 큰 사건일수록 적게 추정) |
+| N-10 | 증거 수집 show 명령 문법·출력(NX-OS 10.5, IOL 15.2, ASA 9.1) | `evidence_collect.py run --incident <ID>` → `show <ID>` | 장비마다 status ok, invalid_command 없음 | `config/collect.yaml` commands | 진행 중(2026-12-01 NX-OS 13개 CC1·SRV1 확인. IOS·ASA 미확인) |
+| N-11 | IOL SSH(`crypto key generate rsa`)와 ASA 9.1 enable 로그인 | 장비 준비 설정 뒤 한 대씩 수집 | auth_failed·timeout 없음 | `ansible/ansible.cfg`, `ansible_inventory()` | 미확인 |
+| N-12 | 수집 출력을 넣은 GPT 판단 | 허락 후 실호출, tests/ai_expectations.json 기준 | 확정 남용 없음, 수집 시각과 로그 시각 구분 | `COLLECTED_PROMPT`, `ai.max_chars`·`max_wait_sec`(제안값) | 진행 중(2026-12-01 실호출 2회: 스키마 ok·규칙 위반 0·확정 없음. 출력이 잘려 멤버 상태를 못 본 경우 있음) |
+| N-13 | 감지기 MAC flap: IOS `SW_MATM-4-MACFLAP_NOTIF`("Host … in vlan N is flapping between port A and port B", Cisco 문서 형식)·NX-OS `L2FM_MAC_MOVE`("… moved from A to B", mac-move 알림을 켠 경우) 원문 | access(IOS)에 루프를 만들어 원문 확보, `python3 scripts/detector.py --test`로 분류·`mac_flap_info()` 확인 | mac_flap, VLAN·포트 2개 추출 | `detector.py` `MAC_FLAP_PORTS`·`MAC_FLAP_VLAN` | 미확인(NX-OS `L2FM_MAC_FLAP_DISABLE_LEARN`은 11-28~30 실제 원문 58건으로 확인, 포트 없음) |
 
 ## 7) Grafana 대시보드
 
@@ -177,3 +181,4 @@ docker logs --since 2m network-nms-alloy-1 2>&1 | grep -iE 'error|listening'
 - 2026-11-28: 인밴드 VLAN 255 전환 R-8~R-12 추가(SYSLOG_CONFIGS.md 생성기 인밴드 모드).
 - 2026-11-28: R-11 해소, R-13(주소표 변경 뒤 Telegraf·Alloy 반영) 추가.
 - 2026-11-28: T-8(ASA 재구성 뒤 토폴로지 행) 추가.
+- 2026-12-02: N-13(감지기 MAC flap IOS·NX-OS MAC_MOVE 원문) 추가.

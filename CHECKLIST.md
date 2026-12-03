@@ -22,9 +22,9 @@
 | E EEM | 20 | 0 | 0 | 4 | 16 |
 | T 토폴로지·연쇄 장애 | 8 | 1 | 0 | 0 | 7 |
 | S SNMP | 10 | 3 | 2 | 1 | 4 |
-| N 알림·AI | 9 | 5 | 0 | 1 | 3 |
-| G Grafana 대시보드 | 18 | 5 | 0 | 2 | 11 |
-| **합계** | **111** | **20** | **2** | **17** | **72** |
+| N 알림·AI | 13 | 5 | 0 | 3 | 5 |
+| G Grafana 대시보드 | 19 | 5 | 0 | 3 | 11 |
+| **합계** | **116** | **20** | **2** | **20** | **74** |
 
 ## 권장 순서
 
@@ -159,6 +159,10 @@
 | N-7 | 사건 이력·AI 결과 Loki 기록(source_kind=incident_summary, record=state/ai/evidence/open/unclassified) | 확인(2026-11-20: 운영 open·unclassified 줄, 합성 사건 state·ai·evidence 줄) |
 | N-8 | 선택한 모델의 JSON 스키마 출력(Structured Outputs strict)과 `max_completion_tokens` 지원 | 확인(2026-11-19 합성 실호출 중 성공한 9회 모두 스키마 통과, 30초 타임아웃 1회 제외, gpt-5.5-2026-04-23) |
 | N-9 | 입력 토큰 추정치 | 확인(2026-11-19 실측: 추정 대비 -27%~+16%, ±30% 안. 큰 사건일수록 적게 추정) |
+| N-10 | 증거 수집 show 명령 문법·출력(NX-OS 10.5, IOL 15.2, ASA 9.1) | 진행 중(2026-12-01 NX-OS 13개 CC1·SRV1 확인. IOS·ASA 미확인) |
+| N-11 | IOL SSH(`crypto key generate rsa`)와 ASA 9.1 enable 로그인 | 미확인 |
+| N-12 | 수집 출력을 넣은 GPT 판단 | 진행 중(2026-12-01 실호출 2회: 스키마 ok·규칙 위반 0·확정 없음. 출력이 잘려 멤버 상태를 못 본 경우 있음) |
+| N-13 | 감지기 MAC flap: IOS `SW_MATM-4-MACFLAP_NOTIF`("Host … in vlan N is flapping between port A and port B", Cisco 문서 형식)·NX-OS `L2FM_MAC_MOVE`("… moved from A to B", mac-move 알림을 켠 경우) 원문 | 미확인(NX-OS `L2FM_MAC_FLAP_DISABLE_LEARN`은 11-28~30 실제 원문 58건으로 확인, 포트 없음) |
 
 ### 1. 확인 항목 — [GRAFANA_CHECKLIST.md](GRAFANA_CHECKLIST.md)
 
@@ -182,3 +186,4 @@
 | G-16 | NMS 1 클릭 이동 | 확인(2026-11-26 캡처: 열린 사건 4건만, firewall critical·error 로그만) |
 | G-17 | NMS 2~5 피드백 개편 | 확인(2026-11-26 캡처. 사건 요약의 상태·진행·루트 장비 행은 Grafana 13.2에서 맨 아래에 놓임) |
 | G-18 | 지도 링크 정보·사용률 | 진행 중(2026-11-26 캡처로 선 클릭 메뉴 확인. 속도: IOL 10 Mbps, NX-OS 1000/10000) |
+| G-19 | 사건 완료 버튼 | 진행 중(2026-11-30 브라우저 캡처로 버튼·페이지 확인, 클릭은 복사본에서만. 운영 사건에서 사용자의 첫 클릭 미확인) |

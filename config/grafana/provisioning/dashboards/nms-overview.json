@@ -548,6 +548,64 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "처리"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "감지": {
+                        "text": "✔ 완료하기",
+                        "color": "blue",
+                        "index": 0
+                      },
+                      "부분 복구": {
+                        "text": "✔ 완료하기",
+                        "color": "blue",
+                        "index": 1
+                      },
+                      "복구": {
+                        "text": "-",
+                        "color": "text",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 105
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "이 사건 완료 처리",
+                    "url": "http://192.168.0.8:3001/?id=${__data.fields[\"사건 ID\"]}",
+                    "targetBlank": true
+                  },
+                  {
+                    "title": "포트 승인 복구 (차단·루프)",
+                    "url": "http://192.168.0.8:3001/recover?id=${__data.fields[\"사건 ID\"]}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "사건 ID"
             },
             "properties": [
@@ -626,6 +684,50 @@
               {
                 "id": "custom.width",
                 "value": 58
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "날짜"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Invalid date": {
+                        "text": "-",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "시각"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Invalid date": {
+                        "text": "-",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -714,6 +816,18 @@
           }
         },
         {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "last_event_at",
+                "destinationType": "time"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
           "id": "sortBy",
           "options": {
             "fields": {},
@@ -741,13 +855,8 @@
               },
               "status_label": {
                 "aggregations": [
-                  "last"
-                ],
-                "operation": "aggregate"
-              },
-              "root_device": {
-                "aggregations": [
-                  "last"
+                  "last",
+                  "lastNotNull"
                 ],
                 "operation": "aggregate"
               },
@@ -763,30 +872,20 @@
                 ],
                 "operation": "aggregate"
               },
+              "root_device": {
+                "aggregations": [
+                  "lastNotNull"
+                ],
+                "operation": "aggregate"
+              },
               "last_event_at": {
                 "aggregations": [
-                  "last",
-                  "lastNotNull"
+                  "lastNotNull",
+                  "max"
                 ],
                 "operation": "aggregate"
               }
             }
-          }
-        },
-        {
-          "id": "convertFieldType",
-          "options": {
-            "conversions": [
-              {
-                "targetField": "last_event_at (last)",
-                "destinationType": "time"
-              },
-              {
-                "targetField": "last_event_at (lastNotNull)",
-                "destinationType": "time"
-              }
-            ],
-            "fields": {}
           }
         },
         {
@@ -795,7 +894,7 @@
             "fields": {},
             "sort": [
               {
-                "field": "last_event_at (last)",
+                "field": "last_event_at (max)",
                 "desc": true
               }
             ]
@@ -818,7 +917,7 @@
         {
           "id": "formatTime",
           "options": {
-            "timeField": "last_event_at (last)",
+            "timeField": "last_event_at (max)",
             "outputFormat": "HH:mm",
             "useTimezone": true
           }
@@ -829,22 +928,24 @@
             "renameByName": {
               "incident_id": "사건 ID",
               "last_event_at (lastNotNull)": "날짜",
-              "last_event_at (last)": "시각",
+              "last_event_at (max)": "시각",
               "status_label (last)": "상태",
+              "status_label (lastNotNull)": "처리",
               "kind_label (last)": "종류",
-              "root_device (last)": "루트 장비",
+              "root_device (lastNotNull)": "루트 장비",
               "confidence (last)": "확신",
               "ai_cause (last)": "AI 원인 요약"
             },
             "indexByName": {
               "incident_id": 0,
               "last_event_at (lastNotNull)": 1,
-              "last_event_at (last)": 2,
+              "last_event_at (max)": 2,
               "status_label (last)": 3,
-              "kind_label (last)": 4,
-              "root_device (last)": 5,
-              "confidence (last)": 6,
-              "ai_cause (last)": 7
+              "status_label (lastNotNull)": 4,
+              "kind_label (last)": 5,
+              "root_device (lastNotNull)": 6,
+              "confidence (last)": 7,
+              "ai_cause (last)": 8
             }
           }
         }

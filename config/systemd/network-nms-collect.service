@@ -1,0 +1,17 @@
+[Unit]
+Description=Network NMS evidence collection (Ansible, read only)
+After=network-nms-incident.service
+
+[Service]
+Type=oneshot
+# Started by network-nms-incident.service (ExecStartPost, --no-block) since 2026-12-01 (user approved). Does nothing while
+# config/collect.yaml has enabled: false. A failure never blocks the builder, Discord or AI.
+ExecStart=/usr/bin/python3 /root/Network_NMS/scripts/evidence_collect.py run
+Environment=PYTHONDONTWRITEBYTECODE=1
+LogLevelMax=notice
+TimeoutStartSec=420
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/root/Network_NMS/data/evidence

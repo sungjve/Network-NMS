@@ -336,7 +336,10 @@ class CallTest(unittest.TestCase):
         self.p.build(SINGLE)
         self.p.ai("--call")
         ledger = Path(self.temp.name) / "notify-ledger.jsonl"
+        config = Path(self.temp.name) / "notify.yaml"  # not the production file: its start_after depends on the date
+        config.write_text("grafana_url: ''\n")
         done = subprocess.run([sys.executable, str(ROOT / "scripts/notify_discord.py"), "--state", str(self.p.state),
+                               "--config", str(config),
                                "--incidents", str(self.p.output), "--inventory", str(INVENTORY_PATH), "--ledger", str(ledger)],
                               capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "DISCORD_WEBHOOK": ""})
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

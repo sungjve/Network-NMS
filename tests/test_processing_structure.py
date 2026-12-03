@@ -492,7 +492,7 @@ class TimerUnitTest(unittest.TestCase):
     def test_five_second_timer_units(self):
         timer = (ROOT / "config/systemd/network-nms-incident.timer").read_text()
         service = (ROOT / "config/systemd/network-nms-incident.service").read_text()
-        self.assertIn("OnCalendar=*-*-* *:*:0/5", timer)
+        self.assertIn("OnUnitInactiveSec=5s", timer)  # 2026-11-30: was OnCalendar 0/5 (starved the workers)
         self.assertIn("AccuracySec=1s", timer)
         self.assertIn("LogLevelMax=notice", service)
         self.assertIn("--quiet-unchanged", service)

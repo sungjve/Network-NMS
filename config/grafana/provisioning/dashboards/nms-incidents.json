@@ -131,6 +131,64 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "처리"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "감지": {
+                        "text": "✔ 완료하기",
+                        "color": "blue",
+                        "index": 0
+                      },
+                      "부분 복구": {
+                        "text": "✔ 완료하기",
+                        "color": "blue",
+                        "index": 1
+                      },
+                      "복구": {
+                        "text": "-",
+                        "color": "text",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 105
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "이 사건 완료 처리",
+                    "url": "http://192.168.0.8:3001/?id=${__data.fields[\"사건 ID\"]}",
+                    "targetBlank": true
+                  },
+                  {
+                    "title": "포트 승인 복구 (차단·루프)",
+                    "url": "http://192.168.0.8:3001/recover?id=${__data.fields[\"사건 ID\"]}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "상태"
             },
             "properties": [
@@ -249,6 +307,20 @@
               {
                 "id": "custom.width",
                 "value": 100
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Invalid date": {
+                        "text": "-",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -298,6 +370,18 @@
           }
         },
         {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "last_event_at",
+                "destinationType": "time"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
           "id": "sortBy",
           "options": {
             "fields": {},
@@ -325,7 +409,8 @@
               },
               "status_label": {
                 "aggregations": [
-                  "last"
+                  "last",
+                  "lastNotNull"
                 ],
                 "operation": "aggregate"
               },
@@ -337,7 +422,7 @@
               },
               "root_device": {
                 "aggregations": [
-                  "last"
+                  "lastNotNull"
                 ],
                 "operation": "aggregate"
               },
@@ -373,7 +458,7 @@
               },
               "last_event_at": {
                 "aggregations": [
-                  "last"
+                  "lastNotNull"
                 ],
                 "operation": "aggregate"
               }
@@ -414,10 +499,6 @@
               {
                 "targetField": "first_at (last)",
                 "destinationType": "time"
-              },
-              {
-                "targetField": "last_event_at (last)",
-                "destinationType": "time"
               }
             ],
             "fields": {}
@@ -429,7 +510,7 @@
             "fields": {},
             "sort": [
               {
-                "field": "last_event_at (last)",
+                "field": "last_event_at (lastNotNull)",
                 "desc": true
               }
             ]
@@ -446,7 +527,7 @@
         {
           "id": "formatTime",
           "options": {
-            "timeField": "last_event_at (last)",
+            "timeField": "last_event_at (lastNotNull)",
             "outputFormat": "MM/DD HH:mm",
             "useTimezone": true
           }
@@ -460,26 +541,28 @@
             "renameByName": {
               "incident_id": "사건 ID",
               "status_label (last)": "상태",
+              "status_label (lastNotNull)": "처리",
               "kind_label (last)": "종류",
-              "root_device (last)": "루트 장비",
+              "root_device (lastNotNull)": "루트 장비",
               "targets_down (last)": "장애 대상",
               "targets_total (last)": "영향 대상 수",
               "first_at (last)": "최초 시각",
-              "last_event_at (last)": "최근 시각",
+              "last_event_at (lastNotNull)": "최근 시각",
               "confidence (last)": "확신",
               "ai_cause (last)": "AI 원인 요약"
             },
             "indexByName": {
               "incident_id": 0,
               "status_label (last)": 1,
-              "kind_label (last)": 2,
-              "root_device (last)": 3,
-              "targets_down (last)": 4,
-              "targets_total (last)": 5,
-              "first_at (last)": 6,
-              "last_event_at (last)": 7,
-              "confidence (last)": 8,
-              "ai_cause (last)": 9
+              "status_label (lastNotNull)": 2,
+              "kind_label (last)": 3,
+              "root_device (lastNotNull)": 4,
+              "targets_down (last)": 5,
+              "targets_total (last)": 6,
+              "first_at (last)": 7,
+              "last_event_at (lastNotNull)": 8,
+              "confidence (last)": 9,
+              "ai_cause (last)": 10
             }
           }
         }
@@ -815,6 +898,271 @@
     },
     {
       "id": 6,
+      "type": "logs",
+      "title": "Ansible 진단 — 실행한 명령과 출력",
+      "description": "사건이 생긴 뒤 서버가 Ansible로 장비에 접속해 실행한 읽기 전용 show 명령과 그 출력(AI 분석에 들어간 자료와 같음). 출력 시각은 수집 시각이며 장애 순간이 아니다. running-config는 실행하지 않는다. 비밀값은 수집할 때 가린다. 장애별 명령은 아래 'Ansible 장애별 대응표'.",
+      "gridPos": {
+        "h": 20,
+        "w": 24,
+        "x": 0,
+        "y": 47
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Ansible 수집 없음(접속 수단 없는 장비·수집 대상 아님·수집 전)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": false,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": false,
+        "dedupStrategy": "exact"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"collected\"} | json | label_format detected_level=\"unknown\" | line_format `▶ {{.device}}# {{.command}}   (수집 {{.collected_kst}})\n{{.output}}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 200
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "timeFrom": "14d"
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "자동화 이력 (Ansible 진단·자동 복구)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 67
+      },
+      "panels": []
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "자동화 작업 (최근이 위)",
+      "description": "감지기(scripts/detector.py)가 실행한 진단·루프 추적·포트 복구의 끝 기록. status: recovered 자동 복구 완료, reblocked 다시 차단(현장 확인 필요), ok 진단 완료, not_errdisabled 이미 풀림, no_login 접속 수단 없음, daily_cap 하루 상한, failed·timeout 실패. 결과 원문은 서버 data/remediation, data/evidence/diag.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 68
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "자동화 기록 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "결과"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "recovered": {
+                        "text": "복구 완료",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "reblocked": {
+                        "text": "현장 확인 필요",
+                        "color": "red",
+                        "index": 1
+                      },
+                      "failed": {
+                        "text": "실패",
+                        "color": "red",
+                        "index": 2
+                      },
+                      "timeout": {
+                        "text": "시간 초과",
+                        "color": "red",
+                        "index": 3
+                      },
+                      "ok": {
+                        "text": "진단 완료",
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "dry_run": {
+                        "text": "점검만(변경 없음)",
+                        "color": "blue",
+                        "index": 5
+                      },
+                      "not_errdisabled": {
+                        "text": "이미 정상",
+                        "color": "green",
+                        "index": 6
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "방식"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "auto": {
+                        "text": "자동",
+                        "index": 0
+                      },
+                      "manual": {
+                        "text": "관리자 승인",
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"automation\", environment=\"$environment\", phase=\"end\"}",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 500
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "includeByName": {
+              "ts": true,
+              "device": true,
+              "job": true,
+              "event_type": true,
+              "intf": true,
+              "ports": true,
+              "status": true,
+              "mode": true,
+              "approved_by": true,
+              "duration_sec": true,
+              "event_id": true
+            },
+            "indexByName": {
+              "ts": 0,
+              "device": 1,
+              "job": 2,
+              "event_type": 3,
+              "intf": 4,
+              "ports": 5,
+              "status": 6,
+              "mode": 7,
+              "approved_by": 8,
+              "duration_sec": 9,
+              "event_id": 10
+            },
+            "renameByName": {
+              "ts": "시각",
+              "device": "장비",
+              "job": "작업",
+              "event_type": "장애 유형",
+              "intf": "포트",
+              "ports": "함께 막힌 포트",
+              "status": "결과",
+              "mode": "방식",
+              "approved_by": "승인자",
+              "duration_sec": "걸린 시간(초)",
+              "event_id": "작업 ID"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "시각",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "timeFrom": "7d"
+    },
+    {
+      "id": 9,
+      "type": "text",
+      "title": "Ansible 장애별 대응표 (config/collect.yaml에서 자동 생성)",
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 76
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "모든 진단은 **읽기 전용 show 명령만** 쓴다(running-config·startup-config·tech-support는 코드에서 거부). 공통: NX-OS `show clock` · `show interface status`, IOS `show clock` · `show interfaces status`. `<if>` = 사건 포트, `<po>` = 사건의 Port-channel. 접속 가능: NX-OS(SSH), 1F1(telnet) (그 밖의 장비는 no_login으로 기록, 계정을 만들지 않음). 빈도: 같은 장비·유형·포트 5분 1번, 일반 장애 장비당 30분 1번, MAC flap 장비+VLAN 10분 1번, 하루 200회(err-disable·루프 제외). 자동 복구 정책: config/remediation.yaml(같은 포트 30분 1번·하루 3번, 5분 안 3포트 이상이면 중단, 최근 10분 관리자 설정 변경이면 건너뜀, 정지 스위치).\n\n| 장애 | Ansible 진단 명령 (추가분) | 자동 조치 |\n| --- | --- | --- |\n| 포트 err-disable | **IOS** `show interfaces status err-disabled` · `show interfaces <if> status` · `show spanning-tree interface <if>` · `show logging` | **BPDU Guard + 사용자 포트만 자동 복구**: 30초 대기 → shutdown / no shutdown → 30초 확인 → 판정. 다른 원인은 진단만 |\n| L2 루프 (BPDU Guard 2포트 이상, MAC flap) | **NX-OS** `show interface status err-disabled` · `show spanning-tree summary` · `show spanning-tree detail` · `show mac address-table dynamic` · `show logging last 50`<br>**IOS** `show interfaces status err-disabled` · `show logging` · `show spanning-tree summary` · `show spanning-tree detail` · `show mac address-table dynamic` · `show interfaces counters` · `show processes cpu sorted` | 자동 조치 없음 → 원인 제거 후 **Grafana 승인 복구**(점검 → 승인) |\n| 링크 장애 | **NX-OS** `show interface <if>` · `show port-channel summary` · `show vpc brief` · `show logging last 50`<br>**IOS** `show interfaces <if>` · `show etherchannel summary` · `show logging`<br>**ASA** `show port-channel summary` | 진단만 |\n| Port-channel 장애 | **NX-OS** `show port-channel summary` · `show interface <if>` · `show lacp counters interface <po>` · `show lacp neighbor interface <po>` · `show vpc brief` · `show logging last 50`<br>**IOS** `show etherchannel summary` · `show interfaces <if>` · `show logging`<br>**ASA** `show port-channel summary` | 진단만 |\n| vPC peer-link · keep-alive | **NX-OS** `show vpc brief` · `show vpc peer-keepalive` · `show vpc consistency-parameters global` · `show port-channel summary` · `show logging last 50` | 진단만 |\n| HSRP 역할 변경 | **NX-OS** `show hsrp brief` · `show logging last 50`<br>**IOS** `show standby brief` · `show logging` | 진단만 |\n| MAC flapping 사건 | **NX-OS** `show mac address-table dynamic` · `show spanning-tree summary` · `show logging last 50`<br>**IOS** `show mac address-table dynamic` · `show spanning-tree summary` · `show logging` | 진단만 |\n| 장비 재부팅 | **NX-OS** `show version` · `show system reset-reason` · `show logging last 50`<br>**IOS** `show version` · `show logging`<br>**ASA** `show version` | 진단만 |\n| CPU · 메모리 과다 | **NX-OS** `show system resources` · `show processes cpu sort`<br>**IOS** `show processes cpu sorted`<br>**ASA** `show cpu usage` · `show memory` | 진단만 |\n| ASA Failover | **ASA** `show failover` | 진단만 |"
+      }
+    },
+    {
+      "id": 10,
       "type": "row",
       "title": "원본 기록 (관리용, 눌러서 펼침)",
       "collapsed": true,
@@ -822,11 +1170,11 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 47
+        "y": 90
       },
       "panels": [
         {
-          "id": 7,
+          "id": 11,
           "type": "table",
           "title": "상태 변화 기록 (원본 필드)",
           "description": "사건 이력에 기록된 상태 줄 그대로. 기록 시각 = 판단이 바뀐 시각.",
@@ -834,7 +1182,7 @@
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 48
+            "y": 91
           },
           "fieldConfig": {
             "defaults": {
@@ -910,7 +1258,7 @@
           "timeFrom": "14d"
         },
         {
-          "id": 8,
+          "id": 12,
           "type": "logs",
           "title": "AI 결과 원본 JSON",
           "description": "저장된 AI 분석 결과 JSON 전체.",
@@ -918,7 +1266,7 @@
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 55
+            "y": 98
           },
           "fieldConfig": {
             "defaults": {

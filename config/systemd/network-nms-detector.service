@@ -1,0 +1,23 @@
+[Unit]
+Description=Network NMS detector (err-disable / loop decisions, Ansible diagnosis and port recovery)
+After=network-online.target docker.service rsyslog.service
+Wants=network-online.target
+
+[Service]
+# 2026-12-02 (user approved): follows /var/log/remote/network-events.jsonl. Recovery only for bpduguard on a user port in
+# config/remediation.yaml and only while enabled: true there (re-read on every decision). Stop everything at once:
+#   touch /root/Network_NMS/data/remediation/STOP
+# It never creates incidents; a failure here never blocks the builder, Discord or AI.
+ExecStart=/usr/bin/python3 /root/Network_NMS/scripts/detector.py
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=10
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/root/Network_NMS/data/evidence /root/Network_NMS/data/remediation /root/Network_NMS/data/automation
+
+[Install]
+WantedBy=multi-user.target

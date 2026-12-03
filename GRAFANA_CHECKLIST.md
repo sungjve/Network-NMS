@@ -39,6 +39,7 @@
 | G-16 | NMS 1 클릭 이동 | 1 → 2·3·5 | 열린 사건 감지·부분 복구·합계, 역할별 로그 막대, 온라인 타일 클릭 | 이동한 화면이 해당 상태·역할·장비만 보여 줌 | `link_to()`, NMS 5 `status`·`lifecycle`, NMS 3 `role`·`level` | 확인(2026-11-26 캡처: 열린 사건 4건만, firewall critical·error 로그만) |
 | G-17 | NMS 2~5 피드백 개편 | 2·3·4·5 | NMS 3 수준을 deny로 고른 뒤 Syslog, NMS 5 사건 선택 후 타임라인·AI 분석, NMS 4 CC1 연결 링크 표 | deny 줄만·ERROR 표시 없음, 타임라인에 원본 로그와 ▶ NMS 판단, AI 문장, 상대 장비·포트가 topology-links.csv와 같음 | `LEVEL`, `ai_readable()`, `link_traffic_query()`, `incident_list_transform()` | 확인(2026-11-26 캡처. 사건 요약의 상태·진행·루트 장비 행은 Grafana 13.2에서 맨 아래에 놓임) |
 | G-18 | 지도 링크 정보·사용률 | 1·2·4 | NMS 1 토폴로지 선 클릭, NMS 4 장비별 연결 표에서 `show interface` 대역폭과 링크 속도 비교 | 포트 짝이 topology-links.csv와 같음, 링크 속도가 장비 BW와 같음 | `graph_positions()`·`topology_edges_query()` detail__포트, `port_rows()` util | 진행 중(2026-11-26 캡처로 선 클릭 메뉴 확인. 속도: IOL 10 Mbps, NX-OS 1000/10000) |
+| G-19 | 사건 완료 버튼 | 1·5 | 열린 사건의 "✔ 완료하기" → 완료 페이지에서 완료 | 1분쯤 뒤 그 사건만 복구로 바뀌고 목록의 처리 열이 "-" | `close_button()`·`CLOSE_URL`, `scripts/close_web.py` | 진행 중(2026-11-30 브라우저 캡처로 버튼·페이지 확인, 클릭은 복사본에서만. 운영 사건에서 사용자의 첫 클릭 미확인) |
 
 ## 2. No data가 나올 때
 

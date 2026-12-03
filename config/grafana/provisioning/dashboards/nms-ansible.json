@@ -1,0 +1,861 @@
+{
+  "uid": "nms-ansible",
+  "title": "NMS 6. Ansible 작업",
+  "description": "사건 ID를 고르면 그 사건에서 Ansible이 한 일(감지기 진단·루프 추적·포트 복구, 사건 증거 수집)을 시간순으로 본다. 작업과 사건은 '원인 로그 event_id 일치' 또는 '포트 차단 사건 연결'일 때만 묶는다(시간만으로 묶지 않음).",
+  "tags": [
+    "nms"
+  ],
+  "timezone": "Asia/Seoul",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "nms"
+      ],
+      "asDropdown": true,
+      "title": "NMS 대시보드",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "environment",
+        "label": "환경",
+        "query": "network,synthetic",
+        "current": {
+          "selected": true,
+          "text": "network",
+          "value": "network"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "network",
+            "value": "network"
+          },
+          {
+            "selected": false,
+            "text": "synthetic",
+            "value": "synthetic"
+          }
+        ],
+        "description": "network: 실제 장비(Loki source_kind=network, InfluxDB network-snmp). synthetic: 합성 시나리오(source_kind=synthetic, nms_synthetic)."
+      },
+      {
+        "type": "query",
+        "name": "incident_id",
+        "label": "사건 ID",
+        "datasource": {
+          "type": "loki",
+          "uid": "network-loki"
+        },
+        "query": "label_values({source_kind=\"incident_summary\", environment=\"$environment\", record=~\"ansible_job|collected\"}, incident_id)",
+        "definition": "label_values({source_kind=\"incident_summary\", environment=\"$environment\", record=~\"ansible_job|collected\"}, incident_id)",
+        "refresh": 2,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "사건별 감지기 Ansible 작업 (진단·루프 추적·포트 복구)",
+      "description": "감지기(scripts/detector.py)가 장애 로그를 보고 Ansible로 실행한 작업. 2026-12-03 이후 작업부터 원인 로그 event_id가 기록되어 사건에 정확히 연결된다(그 전 작업은 포트 차단 사건으로 연결된 복구만). 사건 ID를 누르면 아래가 그 사건으로 바뀐다.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "아직 사건에 연결된 감지기 작업 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사건 ID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "이 사건의 Ansible 작업 보기",
+                    "url": "/d/nms-ansible/?var-environment=${environment}&var-incident_id=${__value.raw}&${__url_time_range}"
+                  },
+                  {
+                    "title": "사건 이력(NMS 5)에서 보기",
+                    "url": "/d/nms-incidents/?var-environment=${environment}&var-incident_id=${__value.raw}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "작업"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "diagnose": {
+                        "text": "진단",
+                        "index": 0
+                      },
+                      "loop": {
+                        "text": "루프 추적",
+                        "index": 1
+                      },
+                      "recover": {
+                        "text": "포트 복구",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "결과"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ok": {
+                        "text": "진단 완료",
+                        "color": "blue",
+                        "index": 0
+                      },
+                      "partial": {
+                        "text": "일부 수집",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "recovered": {
+                        "text": "복구 완료",
+                        "color": "green",
+                        "index": 2
+                      },
+                      "reblocked": {
+                        "text": "다시 차단(현장 확인)",
+                        "color": "red",
+                        "index": 3
+                      },
+                      "failed": {
+                        "text": "실패",
+                        "color": "red",
+                        "index": 4
+                      },
+                      "unreachable": {
+                        "text": "접속 불가",
+                        "color": "red",
+                        "index": 5
+                      },
+                      "timeout": {
+                        "text": "시간 초과",
+                        "color": "red",
+                        "index": 6
+                      },
+                      "dry_run": {
+                        "text": "점검만(변경 없음)",
+                        "color": "text",
+                        "index": 7
+                      },
+                      "not_errdisabled": {
+                        "text": "이미 정상",
+                        "color": "text",
+                        "index": 8
+                      },
+                      "rejected": {
+                        "text": "거절",
+                        "color": "text",
+                        "index": 9
+                      },
+                      "no_login": {
+                        "text": "로그인 정보 없음",
+                        "color": "red",
+                        "index": 10
+                      },
+                      "daily_cap": {
+                        "text": "하루 상한",
+                        "color": "orange",
+                        "index": 11
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사건 연결"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "trigger": {
+                        "text": "원인 로그 일치",
+                        "index": 0
+                      },
+                      "remediation": {
+                        "text": "포트 차단 사건 연결",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "방식"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "auto": {
+                        "text": "자동",
+                        "index": 0
+                      },
+                      "manual": {
+                        "text": "관리자 승인",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사건 ID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", record=\"ansible_job\"}",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 2000
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "includeByName": {
+              "incident_id": true,
+              "started_kst": true,
+              "device": true,
+              "job": true,
+              "event_type": true,
+              "intf": true,
+              "status": true,
+              "duration_sec": true,
+              "mode": true,
+              "approved_by": true,
+              "link": true,
+              "job_id": true
+            },
+            "renameByName": {
+              "incident_id": "사건 ID",
+              "started_kst": "시작(KST)",
+              "device": "장비",
+              "job": "작업",
+              "event_type": "장애 유형",
+              "intf": "포트",
+              "status": "결과",
+              "duration_sec": "걸린 시간(초)",
+              "mode": "방식",
+              "approved_by": "승인자",
+              "link": "사건 연결",
+              "job_id": "작업 ID"
+            },
+            "indexByName": {
+              "incident_id": 0,
+              "started_kst": 1,
+              "device": 2,
+              "job": 3,
+              "event_type": 4,
+              "intf": 5,
+              "status": 6,
+              "duration_sec": 7,
+              "mode": 8,
+              "approved_by": 9,
+              "link": 10,
+              "job_id": 11
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "시작(KST)",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "timeFrom": "14d"
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "사건별 증거 수집 (사건이 생긴 뒤 Ansible show 명령, 사건 ID로 저장)",
+      "description": "Incident Builder가 사건을 만든 뒤 수집기(scripts/evidence_collect.py)가 장비에 접속해 실행한 읽기 전용 show 명령. 처음부터 사건 ID로 저장되므로 지난 사건도 정확하다. 사건 ID를 누르면 아래가 그 사건으로 바뀐다.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "증거 수집 기록 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사건 ID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "이 사건의 Ansible 작업 보기",
+                    "url": "/d/nms-ansible/?var-environment=${environment}&var-incident_id=${__value.raw}&${__url_time_range}"
+                  },
+                  {
+                    "title": "사건 이력(NMS 5)에서 보기",
+                    "url": "/d/nms-incidents/?var-environment=${environment}&var-incident_id=${__value.raw}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "수집 결과"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ok": {
+                        "text": "진단 완료",
+                        "color": "blue",
+                        "index": 0
+                      },
+                      "partial": {
+                        "text": "일부 수집",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "recovered": {
+                        "text": "복구 완료",
+                        "color": "green",
+                        "index": 2
+                      },
+                      "reblocked": {
+                        "text": "다시 차단(현장 확인)",
+                        "color": "red",
+                        "index": 3
+                      },
+                      "failed": {
+                        "text": "실패",
+                        "color": "red",
+                        "index": 4
+                      },
+                      "unreachable": {
+                        "text": "접속 불가",
+                        "color": "red",
+                        "index": 5
+                      },
+                      "timeout": {
+                        "text": "시간 초과",
+                        "color": "red",
+                        "index": 6
+                      },
+                      "dry_run": {
+                        "text": "점검만(변경 없음)",
+                        "color": "text",
+                        "index": 7
+                      },
+                      "not_errdisabled": {
+                        "text": "이미 정상",
+                        "color": "text",
+                        "index": 8
+                      },
+                      "rejected": {
+                        "text": "거절",
+                        "color": "text",
+                        "index": 9
+                      },
+                      "no_login": {
+                        "text": "로그인 정보 없음",
+                        "color": "red",
+                        "index": 10
+                      },
+                      "daily_cap": {
+                        "text": "하루 상한",
+                        "color": "orange",
+                        "index": 11
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사건 ID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", record=\"collected\"}",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 5000
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "groupBy",
+          "options": {
+            "fields": {
+              "incident_id": {
+                "aggregations": [],
+                "operation": "groupby"
+              },
+              "collected_kst": {
+                "aggregations": [
+                  "lastNotNull"
+                ],
+                "operation": "aggregate"
+              },
+              "device": {
+                "aggregations": [
+                  "lastNotNull"
+                ],
+                "operation": "aggregate"
+              },
+              "command": {
+                "aggregations": [
+                  "count"
+                ],
+                "operation": "aggregate"
+              },
+              "status": {
+                "aggregations": [
+                  "lastNotNull"
+                ],
+                "operation": "aggregate"
+              }
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "incident_id": "사건 ID",
+              "collected_kst (lastNotNull)": "수집(KST)",
+              "device (lastNotNull)": "장비",
+              "command (count)": "실행한 명령 수",
+              "status (lastNotNull)": "수집 결과"
+            },
+            "indexByName": {
+              "incident_id": 0,
+              "collected_kst (lastNotNull)": 1,
+              "device (lastNotNull)": 2,
+              "command (count)": 3,
+              "status (lastNotNull)": 4
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "수집(KST)",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "timeFrom": "14d"
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "선택한 사건: $incident_id",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "panels": []
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "사건 정보",
+      "description": "선택한 사건의 최신 상태 기록 1줄(시각 = 기록 시각).",
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 17
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "위 표에서 사건 ID를 누르세요"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": false,
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"state\"} | json | line_format `{{.kind_label}} · {{.status_label}} · 루트 장비 {{.root_device}}{{ if .ai_cause }} · AI 원인: {{.ai_cause}}{{ end }}` | label_format detected_level=\"unknown\"",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "timeFrom": "14d"
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "Ansible 흐름 — ① 처음 장애 로그 5줄 → ② 감지기 작업 → ③ 증거 수집 → ④ AI (최신이 위)",
+      "description": "① 사건의 처음 장애 로그 5줄(서버 수신 시각, 전체는 NMS 5 타임라인) ② 감지기 Ansible 작업 시작 시각과 결과·걸린 시간 ③ 증거 수집 명령(수집 시각) ④ AI 분석 완료 시각. 감지기 작업은 원인 로그 event_id가 이 사건 근거와 같을 때만 나온다.",
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 21
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "이 사건의 기록 없음"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "exact"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=~\"ansible_job|collected|ai\"} | json | label_format detected_level=\"unknown\" | line_format `{{ if eq .record \"ansible_job\" }}② 감지기 Ansible {{ if eq .job_extracted \"diagnose\" }}진단{{ else if eq .job_extracted \"loop\" }}루프 추적{{ else if eq .job_extracted \"recover\" }}포트 복구{{ else }}{{.job_extracted}}{{ end }} 시작 → {{ if eq .status \"ok\" }}진단 완료{{ else if eq .status \"partial\" }}일부 수집{{ else if eq .status \"recovered\" }}복구 완료{{ else if eq .status \"reblocked\" }}다시 차단(현장 확인){{ else if eq .status \"no_login\" }}로그인 정보 없음{{ else }}{{.status}}{{ end }}{{ if .duration_sec }} ({{.duration_sec}}초){{ end }}   장비 {{.device}}{{ if .intf }} {{.intf}}{{ end }} · 작업 {{.job_id}} · {{ if eq .link \"trigger\" }}원인 로그 일치{{ else }}포트 차단 사건 연결{{ end }}{{ else if eq .record \"collected\" }}③ 증거 수집  {{.device}}# {{.command}}{{ else }}④ AI 분석 완료 (모델 {{.model}}){{ end }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 400
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"evidence\"} | json | label_format detected_level=\"unknown\" | line_format `① 장애 로그   {{.device}}  {{ regexReplaceAll \"^.*(%[A-Z][A-Z0-9_]*-[0-7]-)\" .raw \"${1}\" }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 5,
+          "direction": "forward"
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "timeFrom": "14d"
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "감지기 Ansible — 실행한 명령과 출력",
+      "description": "감지기 작업(진단·루프 추적·복구 전 증거)이 장비에서 실행한 show 명령과 출력. 비밀값은 수집할 때 가린다.",
+      "gridPos": {
+        "h": 20,
+        "w": 12,
+        "x": 0,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "이 사건에 연결된 감지기 작업 없음(2026-12-03 이전 작업이거나 작업 없음)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": false,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": false,
+        "dedupStrategy": "exact"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"ansible_output\"} | json | label_format detected_level=\"unknown\" | line_format `▶ [{{.job_id}}] {{.device}}# {{.command}}   (수집 {{.collected_kst}})\n{{.output}}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 300
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "timeFrom": "14d"
+    },
+    {
+      "id": 7,
+      "type": "logs",
+      "title": "사건 증거 수집 — 실행한 명령과 출력",
+      "description": "사건이 생긴 뒤 수집기가 실행한 읽기 전용 show 명령과 출력(AI 분석에 들어간 자료와 같음). running-config는 실행하지 않는다.",
+      "gridPos": {
+        "h": 20,
+        "w": 12,
+        "x": 12,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Ansible 수집 없음(접속 수단 없는 장비·수집 대상 아님·수집 전)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": false,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": false,
+        "dedupStrategy": "exact"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"collected\"} | json | label_format detected_level=\"unknown\" | line_format `▶ {{.device}}# {{.command}}   (수집 {{.collected_kst}})\n{{.output}}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 200
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "timeFrom": "14d"
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Ansible 장애별 대응표 (config/collect.yaml)",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 55
+      },
+      "panels": [
+        {
+          "id": 9,
+          "type": "text",
+          "title": "장애 종류별로 Ansible이 실행하는 명령",
+          "gridPos": {
+            "h": 14,
+            "w": 24,
+            "x": 0,
+            "y": 56
+          },
+          "options": {
+            "mode": "markdown",
+            "content": "모든 진단은 **읽기 전용 show 명령만** 쓴다(running-config·startup-config·tech-support는 코드에서 거부). 공통: NX-OS `show clock` · `show interface status`, IOS `show clock` · `show interfaces status`. `<if>` = 사건 포트, `<po>` = 사건의 Port-channel. 접속 가능: NX-OS(SSH), 1F1(telnet) (그 밖의 장비는 no_login으로 기록, 계정을 만들지 않음). 빈도: 같은 장비·유형·포트 5분 1번, 일반 장애 장비당 30분 1번, MAC flap 장비+VLAN 10분 1번, 하루 200회(err-disable·루프 제외). 자동 복구 정책: config/remediation.yaml(같은 포트 30분 1번·하루 3번, 5분 안 3포트 이상이면 중단, 최근 10분 관리자 설정 변경이면 건너뜀, 정지 스위치).\n\n| 장애 | Ansible 진단 명령 (추가분) | 자동 조치 |\n| --- | --- | --- |\n| 포트 err-disable | **IOS** `show interfaces status err-disabled` · `show interfaces <if> status` · `show spanning-tree interface <if>` · `show logging` | **BPDU Guard + 사용자 포트만 자동 복구**: 30초 대기 → shutdown / no shutdown → 30초 확인 → 판정. 다른 원인은 진단만 |\n| L2 루프 (BPDU Guard 2포트 이상, MAC flap) | **NX-OS** `show interface status err-disabled` · `show spanning-tree summary` · `show spanning-tree detail` · `show mac address-table dynamic` · `show logging last 50`<br>**IOS** `show interfaces status err-disabled` · `show logging` · `show spanning-tree summary` · `show spanning-tree detail` · `show mac address-table dynamic` · `show interfaces counters` · `show processes cpu sorted` | 자동 조치 없음 → 원인 제거 후 **Grafana 승인 복구**(점검 → 승인) |\n| 링크 장애 | **NX-OS** `show interface <if>` · `show port-channel summary` · `show vpc brief` · `show logging last 50`<br>**IOS** `show interfaces <if>` · `show etherchannel summary` · `show logging`<br>**ASA** `show port-channel summary` | 진단만 |\n| Port-channel 장애 | **NX-OS** `show port-channel summary` · `show interface <if>` · `show lacp counters interface <po>` · `show lacp neighbor interface <po>` · `show vpc brief` · `show logging last 50`<br>**IOS** `show etherchannel summary` · `show interfaces <if>` · `show logging`<br>**ASA** `show port-channel summary` | 진단만 |\n| vPC peer-link · keep-alive | **NX-OS** `show vpc brief` · `show vpc peer-keepalive` · `show vpc consistency-parameters global` · `show port-channel summary` · `show logging last 50` | 진단만 |\n| HSRP 역할 변경 | **NX-OS** `show hsrp brief` · `show logging last 50`<br>**IOS** `show standby brief` · `show logging` | 진단만 |\n| MAC flapping 사건 | **NX-OS** `show mac address-table dynamic` · `show spanning-tree summary` · `show logging last 50`<br>**IOS** `show mac address-table dynamic` · `show spanning-tree summary` · `show logging` | 진단만 |\n| 장비 재부팅 | **NX-OS** `show version` · `show system reset-reason` · `show logging last 50`<br>**IOS** `show version` · `show logging`<br>**ASA** `show version` | 진단만 |\n| CPU · 메모리 과다 | **NX-OS** `show system resources` · `show processes cpu sort`<br>**IOS** `show processes cpu sorted`<br>**ASA** `show cpu usage` · `show memory` | 진단만 |\n| ASA Failover | **ASA** `show failover` | 진단만 |"
+          }
+        }
+      ]
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

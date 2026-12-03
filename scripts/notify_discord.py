@@ -125,6 +125,8 @@ def lines_with_more(lines: list[str], limit: int, keep: int = TARGET_LINES) -> s
 def color_for(notify_state: str, incident: dict | None) -> int:
     if notify_state in {"merged", "reclassified"}:
         return COLORS["gray"]
+    if found := remediation_state(incident):
+        return COLORS[found[1]]
     status = (incident or {}).get("status")
     if notify_state == "recovered" or status == "recovered":
         return COLORS["green"]
@@ -133,6 +135,59 @@ def color_for(notify_state: str, incident: dict | None) -> int:
     if (incident or {}).get("kind") == "redundancy_degraded":
         return COLORS["orange"]
     return COLORS["red"]
+
+
+CAUSE_LABEL = {"bpduguard": "BPDU Guard"}
+ONSITE = {"reblocked", "failed", "timeout", "unreachable", "no_login"}   # automation stopped: a person must look
+ONSITE_FRESH = timedelta(minutes=30)
+
+
+def port_block_kind(incident: dict) -> str | None:
+    """2026-12-02: kind text for an err-disabled port (remediation_view.py). None = not a port block."""
+    block = incident.get("port_block")
+    if not block:
+        return None
+    if block.get("loop"):
+        return f"L2 루프 의심 — {CAUSE_LABEL.get(block.get('cause'), block.get('cause'))} 포트 {len(block.get('loop_ports') or [])}개"
+    return f"포트 차단({CAUSE_LABEL.get(block.get('cause'), block.get('cause'))})"
+
+
+def remediation_state(incident: dict | None) -> tuple[str, str] | None:
+    """(title label, color) from the detector job attached to the incident, or None."""
+    job = (incident or {}).get("remediation")
+    if not job:
+        return None
+    manual = job.get("mode") == "manual"
+    status = job.get("status")
+    if job.get("job") == "loop":
+        if (incident or {}).get("status") == "recovered":
+            return None                     # ports came back (approved recovery not logged, or by hand): plain 복구
+        return ("관리자 확인 필요", "orange") if status != "running" else ("루프 진단 중", "orange")
+    if status == "running":
+        return ("승인 복구 중" if manual else "자동 복구 중"), "yellow"
+    if status in ("recovered", "not_errdisabled"):
+        return ("승인 복구 완료" if manual else "자동 복구 완료"), "green"
+    if status in ONSITE:
+        return "현장 확인 필요", "red"
+    return None
+
+
+def remediation_text(incident: dict) -> str | None:
+    job = incident.get("remediation")
+    if not job:
+        return None
+    labels = {"recovered": "복구 완료", "reblocked": "다시 차단됨(장비가 아직 연결된 듯)", "running": "진행 중", "ok": "진단 완료",
+              "failed": "실패", "timeout": "시간 초과", "dry_run": "점검만(변경 없음)", "not_errdisabled": "이미 정상"}
+    who = f"관리자 승인({job['approved_by']})" if job.get("mode") == "manual" else "자동"
+    what = "루프 추적 진단(자동 복구 안 함)" if job.get("job") == "loop" else "포트 재가동"
+    parts = [f"{who} · {what} · {labels.get(job.get('status'), job.get('status'))}"]
+    if job.get("duration_sec") is not None:
+        parts.append(f"걸린 시간 {round(job['duration_sec'])}초")
+    parts.append(f"`{job.get('event_id')}`")
+    text = " · ".join(parts)
+    if job.get("status") in ONSITE or job.get("job") == "loop":
+        text += "\n확인: `show interfaces status err-disabled`, `show spanning-tree interface <포트> detail`"
+    return text
 
 
 def incident_devices(incident: dict) -> list[str]:
@@ -341,7 +396,9 @@ def build_payload(row: dict, incident: dict | None, notify_state: str, config: d
         field("사건 ID", f"`{row['incident_id']}`", True)
     else:
         what = incident.get("interface") or incident.get("neighbor") or incident.get("scope") or ""
-        kind = KIND_LABEL.get(incident.get("kind"), incident.get("kind"))
+        kind = port_block_kind(incident) or KIND_LABEL.get(incident.get("kind"), incident.get("kind"))
+        if (found := remediation_state(incident)) and notify_state in {"detected", "updated", "recovered", "partial_recovery"}:
+            label = found[0]
         found = (incident.get("topology") or {}).get("device_failure_candidates", [])
         candidates = [c["device"] for c in found]
         if incident.get("kind") == "device_failure_candidate" and candidates and all(c.get("device_reported_events") for c in found):
@@ -358,10 +415,14 @@ def build_payload(row: dict, incident: dict | None, notify_state: str, config: d
         else:
             title = f"{prefix}{label}: {kind} — {incident.get('device')} {what}".strip()
         description = f"상태 **{STATUS_LABEL.get(incident.get('status'), incident.get('status'))}** · 장애 시각 {kst(incident.get('time'))}"
-        if closed := incident.get("closed_by"):
+        closed = incident.get("closed_by")
+        if closed and closed.get("reason") == "manual":
+            description += f"\n{clip(closed['note'], 300)} · {kst(closed['at'])}"
+        elif closed:
             # point events (ASA failover, MAC flapping) have no recovery log; closed after a quiet period
             description += f"\n복구 로그가 없는 종류라 {closed['quiet_sec'] // 60}분간 새 로그가 없어 자동 종료(마지막 로그 {kst(closed['last_event_at'])})"
         field("영향 대상", lines_with_more(target_lines(incident), FIELD_VALUE_MAX))
+        field("자동 복구", remediation_text(incident))
         field("토폴로지", topology_text(incident))
         field("SNMP", snmp_text(incident))
         field("주의", warnings_text(incident))
@@ -372,7 +433,7 @@ def build_payload(row: dict, incident: dict | None, notify_state: str, config: d
             label = "사건 이력 대시보드 열기" if config.get("incident_dashboard_uid") else "Explore에서 로그 보기"
             field("Grafana", f"[{label}]({link})")
     embed = {"title": clip(title, TITLE_MAX), "description": clip(description, 4096), "color": color_for(notify_state, incident),
-             "fields": fields[:FIELDS_MAX], "footer": {"text": "Network_NMS · " + (AI_FOOTER + " · " if (ai_value or "").startswith(AI_RESULT_PREFIX) else "") + "자동 복구 없음 · 알림 전용"},
+             "fields": fields[:FIELDS_MAX], "footer": {"text": "Network_NMS · " + (AI_FOOTER + " · " if (ai_value or "").startswith(AI_RESULT_PREFIX) else "") + ("자동 복구: BPDU Guard 사용자 포트만" if (incident or {}).get("port_block") else "자동 복구 없음 · 알림 전용")},
              "timestamp": now.astimezone(timezone.utc).isoformat()}
     while embed_size(embed) > EMBED_TOTAL_MAX and embed["fields"]:
         embed["fields"].pop()  # least important fields are last
@@ -442,8 +503,8 @@ def retry_after(error: urllib.error.HTTPError) -> float | None:
 
 # ---------------------------------------------------------------- run
 
-def due_items(db, now: datetime, limit: int) -> list[tuple[dict, str]]:
-    items = [(row, s) for row in state.rows(db) if (s := state.notify_ready(row, now))]
+def due_items(db, now: datetime, limit: int, start_after: datetime | None = None) -> list[tuple[dict, str]]:
+    items = [(row, s) for row in state.rows(db) if state.started(row, start_after) and (s := state.notify_ready(row, now))]
     items.sort(key=lambda item: (PRIORITY.get(item[1], 9), item[0]["root_time"], item[0]["incident_id"]))
     return items[:limit]
 
@@ -507,7 +568,39 @@ def send(items, incidents, config, synthetic_for, hook: Webhook, db, lock_path: 
                     counts["failed"] += 1
                     counts["gave_up"] += result["gave_up"]
                     print(f"<4>notify_failed incident={row['incident_id']} state={notify_state} error={error}")
+        if error is None:
+            counts["onsite"] = counts.get("onsite", 0) + onsite_alert(row, incident, payload, hook, db, lock_path, now)
     return counts
+
+
+def onsite_alert(row: dict, incident: dict | None, payload: dict, hook, db, lock_path: Path, now: datetime) -> int:
+    """2026-12-02: automation stopped on a port ('현장 확인 필요'). Editing a message makes no sound, so this posts
+    one NEW message per automation job (logged as onsite_sent). A failed post is retried on the next edit only."""
+    job = (incident or {}).get("remediation") or {}
+    if job.get("job") != "recover" or job.get("status") not in ONSITE or not job.get("event_id"):
+        return 0
+    try:  # an old stopped job (e.g. first seen after an upgrade) only edits the message, no new alert
+        if now - datetime.fromisoformat(job.get("ended_at") or "") > ONSITE_FRESH:
+            return 0
+    except ValueError:
+        return 0
+    done = db.execute("SELECT 1 FROM incident_state_log WHERE incident_id = ? AND action = 'onsite_sent' AND detail LIKE ?",
+                      (row["incident_id"], f'%"{job["event_id"]}"%')).fetchone()
+    if done:
+        return 0
+    alert = json.loads(json.dumps(payload))
+    alert["content"] = clip(f"현장 확인 필요: {incident.get('device')} {incident.get('interface') or ''} 자동 복구를 멈췄습니다 "
+                            f"({job.get('status')}). 연결된 개인 장비를 확인해 주세요 · 사건 ID {row['incident_id']}", CONTENT_MAX)
+    try:
+        hook.create(alert)
+    except SendError as failure:
+        print(f"<4>onsite_alert_failed incident={row['incident_id']} error={failure}")
+        return 0
+    with lock_path.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with db:
+            state._log(db, state._stamp(now), row["incident_id"], "onsite_sent", event_id=job["event_id"])
+    return 1
 
 
 def guard(args, synthetic: bool) -> str | None:
@@ -537,6 +630,11 @@ def main() -> int:
         print(f"<3>refused: {problem}")
         return 2
     config = load_config(args.config)
+    try:
+        start_after = state.parse_start_after(config.get("start_after"))
+    except ValueError as problem:  # never fall back to "send everything"
+        print(f"<3>refused: {problem}")
+        return 2
     now = datetime.now(timezone.utc)
     if not args.state.exists():
         print(f"mode={'send' if args.send else 'dry-run'} no_state")
@@ -554,7 +652,7 @@ def main() -> int:
         with lock_path.open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             state.ensure_schema(db)
-            items = due_items(db, now, int(config.get("max_per_run") or 5))
+            items = due_items(db, now, int(config.get("max_per_run") or 5), start_after)
             incidents = load_incidents(args.incidents)
 
         def synthetic_for(incident):

@@ -31,7 +31,8 @@ class DashboardTest(unittest.TestCase):
 
     def test_five_screens_with_common_settings(self):
         uids = {b["uid"] for b in BOARDS.values()}
-        self.assertEqual(uids, {"nms-overview", "nms-device", "nms-logs", "nms-traffic", "nms-incidents"})
+        self.assertEqual(uids, {"nms-overview", "nms-device", "nms-logs", "nms-traffic", "nms-incidents",
+                                "nms-ansible"})   # 2026-12-03 NMS 6 Ansible 작업
         datasources = (ROOT / "config/grafana/provisioning/datasources/loki.yaml").read_text() + \
             (ROOT / "config/grafana/provisioning/datasources/influxdb.yaml").read_text()
         for board in BOARDS.values():
@@ -50,8 +51,8 @@ class DashboardTest(unittest.TestCase):
                 self.assertNotIn("virtualization", expr)
                 selectors = re.findall(r"\{[^{}]*source_kind=\"([^\"]+)\"[^{}]*\}", expr)
                 self.assertTrue(selectors, f"{panel['title']}: no source_kind selector")
-                self.assertTrue(all(s in ("$environment", "incident_summary") for s in selectors), panel["title"])
-                if "incident_summary" in selectors:
+                self.assertTrue(all(s in ("$environment", "incident_summary", "automation") for s in selectors), panel["title"])  # automation: 2026-12-02
+                if "incident_summary" in selectors or "automation" in selectors:
                     self.assertIn('environment="$environment"', expr)
             for var in board["templating"]["list"]:
                 if var.get("datasource", {}).get("type") == "loki":
@@ -160,6 +161,37 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("label_format level=", syslog)
         self.assertIn('level=~"$level"', syslog)
         self.assertIn('regexReplaceAll "^.*(%[A-Z]', syslog)
+
+    def test_incident_table_links_to_close_and_recover_pages(self):
+        text = json.dumps(BOARDS["nms-incidents.json"], ensure_ascii=False)
+        self.assertIn('http://192.168.0.8:3001/?id=${__data.fields[\\"사건 ID\\"]}', text)
+        self.assertIn('http://192.168.0.8:3001/recover?id=${__data.fields[\\"사건 ID\\"]}', text)
+        self.assertIn("포트 승인 복구 (차단·루프)", text)
+
+    def test_merged_incident_rows_keep_last_known_time(self):
+        # 2026-12-03: after a merge the newest state line has last_event_at / root_device null; "last" showed "Invalid date"
+        for name, title, cols in (("nms-incidents.json", "사건 목록 (사건마다 최신 상태)", ("최근 시각",)),
+                                  ("nms-overview.json", "최근 사건 (7일, 최신 10건)", ("날짜", "시각"))):
+            panel = next(p for p in BOARDS[name]["panels"] if p.get("title") == title)
+            steps = [t["id"] for t in panel["transformations"]]
+            group = next(t for t in panel["transformations"] if t["id"] == "groupBy")["options"]["fields"]
+            convert = next(t for t in panel["transformations"] if t["id"] == "convertFieldType")
+            self.assertIn("last_event_at", [c["targetField"] for c in convert["options"]["conversions"]])
+            self.assertLess(steps.index("convertFieldType"), steps.index("groupBy"))   # time type before reducing
+            self.assertNotIn("last", group["last_event_at"]["aggregations"])
+            self.assertEqual(group["root_device"]["aggregations"], ["lastNotNull"])
+            text = json.dumps(panel["fieldConfig"]["overrides"], ensure_ascii=False)
+            for col in cols:
+                self.assertIn(col, text)
+            self.assertIn('"Invalid date"', text)
+
+    def test_automation_history_table(self):
+        # 2026-12-02: detector.py -> Loki source_kind=automation, shown on NMS 5
+        panel = next(p for p in BOARDS["nms-incidents.json"]["panels"] if p["title"] == "자동화 작업 (최근이 위)")
+        self.assertEqual(panel["targets"][0]["expr"], '{source_kind="automation", environment="$environment", phase="end"}')
+        cfg = json.dumps(panel["fieldConfig"], ensure_ascii=False)
+        self.assertIn("복구 완료", cfg)
+        self.assertIn("관리자 승인", cfg)
 
     def test_dashboards_2_to_5_feedback(self):
         # 2026-11-26 user feedback on NMS 2~5

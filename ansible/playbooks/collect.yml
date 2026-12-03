@@ -1,0 +1,37 @@
+---
+# Read only: every command comes from scripts/evidence_collect.py, which lets "show ..." lines through and nothing else.
+# There is no config module here and tests/test_evidence_collect.py keeps it that way.
+- name: Collect show output
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Refuse anything that is not a plain show command
+      ansible.builtin.assert:
+        that:
+          - nms_commands | length > 0
+          - nms_commands | reject('match', '^show [A-Za-z0-9 ./_:-]+$') | list | length == 0
+          - nms_commands | select('search', '(?i)running-config|startup-config|tech-support') | list | length == 0
+        quiet: true
+
+    - name: Run the commands
+      ansible.netcommon.cli_command:
+        command: "{{ item }}"
+      loop: "{{ nms_commands }}"
+      register: nms_result
+      ignore_errors: true
+      ignore_unreachable: true
+      no_log: true
+
+    - name: Hand the output back
+      ansible.builtin.copy:
+        dest: "/work/out/{{ inventory_hostname }}.json"
+        mode: "0600"
+        content: >-
+          {{ {'results': (nms_result.results | default([])) | map('dict2items') | map('selectattr', 'key', 'in',
+              ['item', 'stdout', 'failed', 'msg', 'unreachable']) | map('list') | map('items2dict') | list,
+              'msg': nms_result.msg | default('')} | to_json }}
+      delegate_to: localhost
+      vars:
+        ansible_connection: local
+        ansible_become: false
+      no_log: true

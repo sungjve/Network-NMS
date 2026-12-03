@@ -28,11 +28,14 @@ class SnmpConfigsTest(unittest.TestCase):
     def test_one_block_per_device_with_inventory_tag(self):
         rows = gen.read_inventory(ROOT / "inventory.csv")
         blocks = CANDIDATE.split("[[inputs.snmp]]")[1:]
-        self.assertEqual(len(blocks), len(rows))
-        for row, block in zip(rows, blocks):
+        self.assertEqual([r["device"] for r in rows if r not in gen.polled(rows)], ["WAN1", "WAN2"])  # out of the topology since 2026-11-30
+        self.assertEqual(len(blocks), len(gen.polled(rows)))
+        self.assertNotIn("192.168.255.11:", CANDIDATE)
+        for row, block in zip(gen.polled(rows), blocks):
             self.assertIn(f'agents = ["udp://{row["source_ip"]}:161"]', block)
-            # 2026-11-28: Nexus polled every 60 s, the rest at the agent's 30 s
-            self.assertEqual('interval = "60s"' in block, row["os"] == "nxos", row["device"])
+            # every device at the agent's 30 s since 2026-11-30 (Nexus 60 s from 2026-11-28 to 11-30)
+            self.assertNotIn("  interval = ", block, row["device"])
+            self.assertEqual(block.count("  max_repetitions = 40\n"), 1, row["device"])  # 2026-12-01: fewer requests
             self.assertIn(f'device = "{row["device"]}"', block)
             self.assertIn('community = "${SNMP_COMMUNITY}"', block)
             self.assertIn('name = "ifHCInOctets"', block)
@@ -40,7 +43,7 @@ class SnmpConfigsTest(unittest.TestCase):
 
     def test_cpu_memory_per_os(self):
         # 2026-11-23 telegraf --test on PNET: NX-OS/ASA answer CISCO-PROCESS-MIB, ASA memory via CEMP, IOL only OLD-CISCO-CPU
-        rows = {r["device"]: r for r in gen.read_inventory(ROOT / "inventory.csv")}
+        rows = {r["device"]: r for r in gen.polled(gen.read_inventory(ROOT / "inventory.csv"))}
         blocks = dict(zip(rows, CANDIDATE.split("[[inputs.snmp]]")[1:]))
         for device, row in rows.items():
             block = blocks[device]
@@ -64,6 +67,7 @@ class SnmpConfigsTest(unittest.TestCase):
         self.assertTrue(CANDIDATE.startswith(head))
         self.assertIn("[[outputs.influxdb_v2]]", head)
         self.assertIn("[[inputs.internal]]", head)
+        self.assertIn('  collection_jitter = "10s"\n', head)  # 2026-12-01: devices spread inside the 30 s interval
 
     def test_documents_keep_the_placeholder_only(self):
         for line in re.findall(r"snmp-server community (\S+)", TEXT) + re.findall(r"poll community (\S+)", TEXT):

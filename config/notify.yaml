@@ -7,3 +7,6 @@ incident_dashboard_uid: nms-incidents  # 사건 이력 dashboard (config/grafana
 max_per_run: 5                      # messages per run (the worker runs after every 5-second builder run)
 username: Network_NMS
 timeout_sec: 5
+# Incidents detected before this time are left alone (2026-11-30, user: the backlog of 11-28 11:30 .. 11-30 is not sent;
+# both workers were starved by 20 s builds). ISO 8601 with offset; empty = no cutoff. Keep notify.yaml and ai.yaml equal.
+start_after: "2026-11-30T11:30:00+09:00"

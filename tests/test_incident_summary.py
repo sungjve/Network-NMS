@@ -78,6 +78,20 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual([s["status_label"] for s in states], ["감지", "복구"])
         self.assertEqual(states[1]["targets_down"], 0)
 
+    def test_snapshot_older_than_the_state_table_is_not_recorded_as_done(self):
+        # 2026-12-01: 5 of 597 production incidents stayed "감지" in Grafana after recovery
+        self.p.build(DOWN_UP, upto=10)
+        self.p.ai()
+        old = self.p.output.read_bytes()
+        self.p.build(DOWN_UP)
+        new = self.p.output.read_bytes()
+        self.p.output.write_bytes(old)  # the state table is already "recovered", the file is not swapped yet
+        self.p.ai()
+        self.assertEqual([i["status_label"] for _, _, i in lines(self.loki, "state")], ["감지"])
+        self.p.output.write_bytes(new)
+        self.p.ai()
+        self.assertEqual([i["status_label"] for _, _, i in lines(self.loki, "state")], ["감지", "복구"])
+
     def test_ai_result_is_pushed_in_full_and_state_carries_the_summary(self):
         self.openai.replies = [(200, completion(GOOD))]
         self.p.build(DOWN_UP, upto=10)
@@ -133,6 +147,31 @@ class SummaryTest(unittest.TestCase):
         self.p.build(DOWN_UP, upto=10)
         self.assertIn("loki=off", self.p.ai().stdout)
         self.assertEqual(self.loki.requests, [])
+
+
+
+
+import importlib.util as _ilu
+_spec = _ilu.spec_from_file_location("incident_summary", Path(__file__).resolve().parents[1] / "scripts/incident_summary.py")
+summary = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(summary)
+
+
+class KindLabelTest(unittest.TestCase):
+    """2026-12-02: Grafana 종류 for BPDU Guard port blocks (same words as Discord)."""
+
+    def test_port_block_and_loop(self):
+        self.assertEqual(summary.kind_label({"port_block": {"cause": "bpduguard", "loop": False}}, "interface_link_failure"),
+                         "포트 차단(BPDU Guard)")
+        self.assertEqual(summary.kind_label({"port_block": {"cause": "bpduguard", "loop": True}}, "interface_link_failure"),
+                         "L2 루프 의심(BPDU Guard)")
+        self.assertEqual(summary.kind_label({"port_block": {"cause": "pagp-flap", "loop": False}}, "interface_link_failure"),
+                         "포트 차단(pagp-flap)")
+
+    def test_other_incidents_unchanged(self):
+        self.assertEqual(summary.kind_label({}, "interface_link_failure"), "링크 장애")
+        self.assertEqual(summary.kind_label(None, "redundancy_degraded"), "이중화 저하")
+        self.assertEqual(summary.kind_label({}, "new_kind"), "new_kind")
 
 
 if __name__ == "__main__":

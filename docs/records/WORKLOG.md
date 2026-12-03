@@ -1308,3 +1308,278 @@ Loki push 시험은 운영 Loki에 기록이 남으므로 이번에는 하지 �
 - 이동: EEM_CONFIGS·SNMP_CONFIGS·SYSLOG_CONFIGS → docs/device-configs/, WORKLOG·TROUBLESHOOTING → docs/records/. 체크리스트 3개와 README·CLAUDE.md는 루트에 유지(2026-11-20 요청).
 - 변경: 생성기 3개의 OUTPUT 경로, eem_configs.py·checklist_summary.py의 문서 링크, 테스트 6개의 경로, 문서 링크, README 상태, .gitignore. 운영 코드(incident_builder 등)·config·data는 변경 없음.
 - 검증(합성 시험): 사본에서 353개 OK, 깨진 문서 링크 0. 백업 backups/pre-docs-tidy-2026-11-29/.
+
+## 2026-11-30 Nexus SNMP 조회 60초 → 30초 (사용자 요청), CC2·알림 정지 진단
+- scripts/snmp_configs.py `POLL_INTERVAL = {}`, tests/test_snmp_configs.py(모든 장비 interval 줄 없음), telegraf.conf(60초 4줄 삭제) 적용·Telegraf 재시작. 테스트 353개 OK, 컨테이너 --test rc 0. 백업 backups/pre-nxos-30s-2026-11-30/. 사건은 Syslog로 생기므로 이 변경이 사건 수를 줄이지는 않는다.
+- 사용자: Nexus 램 추가·재시작(10:24경). 서버 측정: CC CPU 약 40→32%, 여유 메모리 1.9→25GB. CC2 .3 손실 80~100%(CC1→CC2 ping은 0%), .1(HSRP VIP) 93~100%, 나머지 0%. CC2·CC1의 HSRP 신호(224.0.0.102)가 서버에 전부 두 벌 도착(간격 0~3ms). 닿지 않는 두 주소는 그 신호의 출발 MAC(5000.0b00.1b08, 0000.0c9f.f0ff)과 일치. 가설(미확인): 바깥 망에서 되돌아온 사본 때문에 SRV1이 두 MAC을 E1/7에 배움. 서버 자기 브로드캐스트는 되돌아오지 않음(0건).
+- CC2 Po30은 LACP(고정 묶음이 저장되지 않음). 멤버가 번갈아 이탈.
+- 발견: Discord·AI 작업기가 2026-11-28 11:30 이후 실행되지 않음. 두 유닛이 `After=network-nms-incident.service`인데 빌더가 실행당 20~30초(records 80만, events 18.8만, slow_run 연속 1.1만)라 5초 타이머가 바로 다시 시작해 start job이 계속 waiting. 11-28~30 보고 중 "Discord 메시지 수정 중"은 11:30 이후 사실이 아니었음. 변경하지 않음(밀린 알림·AI 호출이 나가므로 사용자 결정 필요).
+
+## 2026-11-30 11:28 Discord·AI 재가동 — 새 사건부터 (사용자 요청, WAN은 건드리지 않음)
+- config/notify.yaml·ai.yaml `start_after: 2026-11-30T11:30:00+09:00`: 그 전에 감지된 사건은 Discord·AI 대상에서 제외(SQLite 변경 없음, 값을 비우면 예전처럼 전부). incident_state `parse_start_after`·`started`, notify_discord·ai_analyze 적용. 잘못된 값이면 실행 거부(전부 보내지 않음).
+- network-nms-incident.timer: OnCalendar 5초 격자 → OnBootSec=10s + OnUnitInactiveSec=5s(빌드가 끝나고 5초). /etc 설치, daemon-reload, 타이머 재시작.
+- 시험: tests/test_start_after.py 6개(먼저 실패 확인), 359개 OK. 운영 DB 사본: 기준 없음 알림 1,032·AI 174 → 기준 적용 0·0. 운영 확인: 11:35~11:37 두 작업기 반복 실행, 오늘 전송 0·AI 0. 새 사건이 아직 없어 실제 전송은 미확인. 백업 backups/pre-start-after-2026-11-30/.
+- 남은 문제: 빌더 실행당 25~37초(records 83만, events 19.7만. 특정 병목 없이 전체 재계산) → 알림이 30초~1분 늦음. 디스크 90%.
+- SRV1 `show mac address-table`: 5000.0b00.1b08(CC2)이 VLAN 255에서 Eth1/7(VLAN 100은 Po20) → 오학습 확정. 11:30:06~31에 같은 Syslog 24종이 32,760줄로 복제 수신(한 줄이 최대 11,661번) → VLAN 255 패킷 루프.
+
+## 2026-11-30 11:49 사건 수동 완료 기능, 확인된 사건 29건 완료 처리 (사용자 요청)
+- scripts/incident_close.py(새), incident_builder.py(이벤트 주입·mark), notify_discord.py(수동 완료 문구), tests/test_incident_close.py 9개. 368개 OK. 운영 DB 사본 재생: 29건만 변경, 나머지 440건·ID 동일. 백업 backups/pre-manual-close-2026-11-30/.
+- 완료 15건(SNMP 11:04~11:43 계속 up + CC2 묶음 P; Up 로그가 안 온 것은 유실로 추정), 14건(1F2 미사용 포트, 11-28 12:10:40 동시 Down). 열린 사건 39(+CC2 Po30 1건 재발) → 11.
+- 남긴 것: vPC keepalive 2(오늘 11:29~11:42에도 실패 로그), 1F1 e1/0(설정 있는 포트가 down), CC2 Po30, WAN 관련 7(사용자: WAN 제외).
+- 기록 삭제 없음. 되돌리기 `incident_close.py undo <ID>`.
+
+## 2026-11-30 13:00 Grafana 완료 버튼 (사용자 요청)
+- 새 파일: scripts/close_web.py, config/systemd/network-nms-close-web.service(/etc 설치·enable), tests/test_close_web.py 10개. 변경: scripts/grafana_dashboards.py(`close_button()`, NMS 1·5 "처리" 열)와 대시보드 JSON 2개. 새 LAN 포트 192.168.0.8:3001(사용자 승인). 백업 backups/pre-close-web-2026-11-30/.
+- 검증(합성 시험 + 운영 화면): 378개 OK, verify_dashboards network·synthetic 오류 0, Firefox로 NMS 5 버튼 표시·링크 확인, 운영 사건 복사본(3902)에서 완료 → 대기 표시 → 취소 클릭 확인, 운영 3001은 로그인 없음 401·가짜 쿠키 401·로그인 200(11건). 운영 사건을 실제로 완료 클릭하지는 않음.
+- 처음 유닛은 `ProtectSystem=strict`만 있어 /root 아래 파일을 쓸 수 있었다(.env는 막혀 있었음). `ProtectHome=read-only` 추가, 같은 설정의 임시 유닛으로 쓰기 거부 확인 후 재시작. 기존 ai·notify·incident 유닛도 strict만 쓰므로 같은 한계가 있다(변경하지 않음).
+- 발견(변경하지 않음): ① 1fd1b42a는 11:58 복구인데 Grafana(Loki)에는 감지로 남음 — 복구 뒤 새 state 줄이 올라가지 않음(원인 추정: 사건 상태와 스냅샷을 읽는 시점 차이). ② 11:52 새 CC2 사건(7ccf1938)부터 Discord 전송 확인(failed=0). ③ 13:05 VLAN 255 로그 폭주 46,349줄(원문 29종 정도), 오늘 06:20·09:09·09:59·10:15·11:30·11:49에도 1만 줄 이상 → 루프 계속.
+
+## 2026-11-30 Ansible 적용 결정 — 설계 문서 작성 (사용자 요청: 문서부터)
+- docs/ansible-design.md(새). 설치·계정·장비 접속·코드 변경 없음. 근거: 11-28 show run 재점검, SNMP·로그, ping. apt는 시뮬레이션만.
+- 17:35~17:37 ping: SRV1·SRV2 0%, ASAv11 10→0%, 나머지 100%(access·CC1은 SNMP가 17:16~17:34까지 간헐 응답). WAN은 사용자 요청으로 제외.
+- 남은 문제: 결정 D-1~D-7, 관리망 안정, 디스크 92%. CLAUDE.md 규칙은 승인 뒤 수정.
+
+## 2026-11-30 18:30 디스크 정리 1차 (사용자 요청, .git은 지우지 말라는 지시)
+- 지움: 이 세션 스크래치패드의 재생·스테이징 사본(replay-*·stage*·simrun*, 패킷 캡처), apt 캐시(`apt-get clean`). 로그·DB·백업·`/root/.git`은 변경 없음.
+- 확인(읽기만): `/root/.git` 34GB = Codex turn-diff 사본(커밋·인덱스 없음, refs 3개, 대부분 연결 안 된 개체). 11-30에도 약 7GB 증가. 트리에 .ssh 개인 키·.claude 인증 파일이 들어 있음.
+- 후보(승인 대기): network-nms-loki-1 컨테이너 로그 3.4GB(회전 설정 없음), 안 쓰는 VS Code 서버 69047191(675MB, 실행 프로세스 0), 11-28 백업의 SQLite 사본 2개(약 340MB).
+
+## 2026-11-30 18:40 3일이 지난 로그 삭제 (사용자 지시 "3일 전 로그까지만 다 지우기", 기준 11-27 18:30 KST)
+- 삭제: network-nms-loki-1 컨테이너 로그 앞부분 2,015,014,912바이트, /var/log/remote/network.log 앞부분 9,248,768바이트. 쓰는 중인 파일이라 `fallocate --collapse-range`로 같은 inode에서 앞만 잘라냄(사본에서 먼저 시험). 되돌릴 수 없음.
+- 남김: network-events.jsonl(앞 17.5 MB가 해당. 빌더가 파일 위치로 읽으므로 자르면 다시 읽어 중복됨), SQLite records(사건 재계산 원본), Loki 데이터(가상화 로그와 같이 저장, 14일 보존), 가상화 rsyslog 묶음(virtualization.log.4~11.gz 약 765 MB, 가상화 파트 소유라 확인 필요), systemd·auth 로그, `/root/.git`.
+- 남은 문제: Loki 컨테이너 로그는 회전 설정이 없어 다시 커진다(3일에 약 1.4 GB). compose `logging` 설정과 Loki 재생성 승인 필요.
+- 부작용(18:34 확인): `docker logs network-nms-loki-1`이 응답 없이 멈춘다(다른 컨테이너는 정상). Loki 동작·로그 쓰기·Grafana 조회는 정상이고 잘린 파일은 1,192,387줄 모두 올바른 JSON. 추정: dockerd가 자르기 전 파일 크기를 기억. Loki 컨테이너 재시작 때 풀릴 것으로 보이나 미확인(재시작은 승인 필요).
+- records 13:05 867,931 → 18:34 1,166,335(+약 30만). VLAN 255 로그 폭주가 SQLite를 키우는 주원인.
+
+## 2026-11-30 18:41~18:50 VLAN 255 로그 폭주 원인 조사 (읽기만: 로그·SNMP·서버 ens35 수동 캡처, 장비 접속 없음)
+- 18:49:26경 폭주 순간을 캡처(12,000패킷). 서버로 온 복제 패킷의 출발 MAC이 원래 장비가 아니라 access 스위치 6대의 Vlan255 MAC(aabb.cc80.xx00)이고 TTL이 여러 값으로 줄어 있음(예: SRV2 NTP 한 개가 수백 개로, TTL 247~249). L2 루프면 TTL·출발 MAC이 바뀌지 않음 → access(IOL)가 자기 MAC이 아닌 패킷을 라우팅해 다시 내보내는 것으로 판단. 11-28 show run의 access 6대에 `no ip routing` 없음.
+- 앞선 판단(11-28~11-30 "ESXi 반사가 루프 원인")은 폭주의 주원인으로 보기 어려움으로 정정. 반사는 SRV1 E1/7 MAC 오학습의 원인 후보로 남음.
+- 물리: 서버 쪽 CDP/LLDP는 Pod5-SW Gi1/0/4·5(두 포트에서 BPDU 따로), 11-28의 SRV1 E1/7 이웃은 Pod6-SW Gi1/0/11·12.
+- 수치: 서버로 온 장비 IP 패킷 7,583개 중 6,631개(87%)가 access 6대가 다시 보낸 것(3F1 2,328, 3F2 1,499, 1F2 803, 1F1 751, 2F1 640, 2F2 610), 원본 4종. SRV2 NTP 1개 → 2,811개(7초). 조용할 때 캡처(89개)는 0개. NTP 응답도 증폭.
+- 폭주 45회 중 34회는 시작 전 58초 안에 vPC keepalive 실패 로그(평소 70초 구간의 9%). 원인·결과 순서는 확정 못 함. 폭주가 없을 때도 CC2 Po30 E1/18·19가 수십 초마다 흔들림 → 별도 문제.
+- 제안(미적용, 사용자 콘솔): access 6대 `no ip routing`, `ip default-gateway 192.168.255.1`.
+- 발견: SRV1·SRV2 17:54부터 python3 crash·core 저장 실패(로그 약 2,600건), core 저장소 100%. 원인 미확인. 17:31~17:45 1F1·1F2·3F1·3F2·CC1 콘솔 설정 변경 로그(내용 모름).
+
+## 2026-11-30 18:56~19:26 access `no ip routing` 뒤 30분 측정 (운영망 시험, 서버 수동 캡처)
+- 사용자: `no ip routing`만 적용(어느 장비인지 미확인. 설정 로그: 1F1 18:56:12, 1F2·2F1 19:09, 2F1·2F2·3F1·3F2 19:22~19:24).
+- 서버로 온 장비 IP 패킷 31,118개 중 access가 다시 보낸 것 0개(폭주 때 87%), 같은 패킷 복제 없음. 로그는 분당 최대 313줄, 폭주 0회(직전 18:54~18:55 22,654줄).
+- 한계: 오후 폭주 간격이 길게는 40분대, 오전엔 1시간 넘은 적도 있어 30분 무폭주만으로는 확정 못 함. 측정 중 설정이 더 바뀜.
+- 남은 문제: CC2 Po30 흔들림(30분 33회), CC1 DISPUTE 63건, SRV1·SRV2 python3 crash 계속, ping 손실(아래 보고).
+
+## 2026-12-01 09:33 SNMP 요청 묶기·시작 시각 흩기 (사용자 승인 11-30 밤, 적용은 12-01 아침)
+- scripts/snmp_configs.py `MAX_REPETITIONS = 40`(장비 14개 블록), telegraf.conf agent `collection_jitter = "10s"`, tests/test_snmp_configs.py. 값·주기 30초는 그대로. 스테이징 → 백업 backups/pre-snmp-bulk-2026-12-01 → 적용 → Telegraf 재시작. 378개 OK(합성 시험), `telegraf --test` 설정 오류 없음.
+- 미확인: 장비 응답·요청 수. 사용자가 NMS 서버를 토폴로지에서 잠깐 뺀 상태(마지막 로그 11-30 20:47)라 장비가 모두 무응답. 다시 연결되면 CC1부터 요청 수(전 115/30초)와 값이 빠지지 않는지 확인하고, 문제가 있으면 백업으로 되돌린다.
+- 정정: 11-30 18:56~18:57에 access 6대의 미사용 포트가 한꺼번에 up→down 로그를 냈다(사건 90건 열림, 연결표에 있는 포트 0, Discord 메시지 90건). 6대가 같은 1분에 같은 변경을 받은 것으로 보여 `no ip routing`은 그때 6대 모두 들어간 것으로 추정. 18:56 이후 19:26·20:47까지 1분 최대 990줄로 폭주 0회(약 1시간 51분).
+
+## 2026-12-01 10:05~ Grafana 상태 수정, 사건 90건 완료, Ansible 수집 + AI 연결 (사용자 "추천대로")
+- incident_summary.py `behind`: 상태 표가 스냅샷보다 앞서면 상태 줄을 미룸. 시험 1개(수정 전 코드로 실패 확인). 남아 있던 5건은 현재 상태 줄을 한 번 보냄(loki_sync 변경 없음). 백업 backups/pre-loki-state-fix-2026-12-01. 사용자에게 말한 방법(모든 상태 줄 다시 올리기) 대신 이 방법을 씀.
+- 11-30 18:56 미사용 포트 사건 90건 수동 완료(`--by claude`). 열린 사건 105 → 15. 되돌리기 undo.
+- Ansible: ansible/(이미지 network-nms-ansible:1), config/collect.yaml(enabled·ai_feed false), scripts/evidence_collect.py, scripts/ansible_selftest.py, tests/ansible_fake/server.py, tests/test_evidence_collect.py 21개, config/systemd/network-nms-collect.service(미설치), ai_analyze.py `collected`. CLAUDE.md 규칙 8 예외 추가, .env.example 항목 추가(값 없음). 백업 backups/pre-ansible-collect-2026-12-01.
+- 검증(합성 시험): 400개 OK. ansible_selftest 12개 OK(가짜 NX-OS·IOS·ASA, 바뀐 호스트 키·틀린 비밀번호·꺼진 장비 포함). 운영 사건 597건의 GPT 입력이 바꾸기 전과 같음. 실제 장비 접속 0회, 실제 GPT 호출 0회(시험용).
+- 남은 문제: 실장비 문법·ASA 9.1·IOL SSH 지원 미확인, GPT 실호출 시험(유료, 허락 필요), Grafana·Discord 수집 표시 없음, B·C 단계 미착수.
+
+## 2026-12-01 11:20~ 서버 재연결 — SRV1·SRV2 설정이 예전 구성 (사용자 출력 기준, 장비 접속 없음)
+- 11:23 서버 쪽 정상·장비 프레임 0. 사용자 출력: SRV1 VLAN 255 없음 → E1/7 inactive. 11:25:26 SRV1 응답(사용자가 VLAN 255·SVI 추가).
+- SRV1·SRV2 show run: logging·ntp·snmp 없음, Po200 255 없음, SRV2 VLAN 255·SVI 없음, mgmt0 10.255.0.21/22 새로 있음. CC1·CC2 show run은 255·logging·snmp 유지, Po16에 VLAN 100 있음(양쪽).
+- CC1 Po30은 고정(`channel-group 30`), CC2 Po30은 LACP(`mode active`) → 서로 다름. ASA 쪽 모드 확인 필요(ASA는 이중화 복제로 11·12호기 설정이 같을 것으로 추정).
+- 붙여 준 출력에 SNMP community·비밀번호 해시가 들어 있었음. 문서·기록에 옮기지 않음.
+
+## 2026-12-01 11:33~11:41 재연결 뒤 측정 (운영망 시험, 서버에서 읽기만)
+- SNMP 묶기·흩기 효과(2분): 요청/30초 CC1 115→33, SRV1 91→31, access 31~41→13~18, ASA 35→25. 전체 43→14 pps, 68→49 kbps, 순간 최대 약 195→25개/초. 값 종류(인터페이스×필드)는 SRV2(SNMP 무응답)와 CC1(포트 1개분 11개 적음, 원인 미확인)을 빼고 전과 같음.
+- access 재전송 0, 로그 1분 최대 36줄.
+- CC2 손실 원인(1분 타임라인): CC2의 멀티캐스트 21쌍 모두 두 벌로 도착, HSRP VMAC도 20쌍. ping 응답은 CC2가 서버로 유니캐스트를 보낸 직후에만 오고 다음 멀티캐스트 뒤 끊김 → 되돌아온 사본 때문에 SRV1이 CC2 MAC을 E1/7로 다시 배우는 것과 맞음. SRV1 MAC 표로는 아직 확인 안 함.
+- SRV1·SRV2 MAC이 5000.1200/1300 → 5000.7b00/7c00로 바뀜(노드를 새로 만든 것으로 추정 → 설정이 예전 것인 이유). SRV2는 11:37~11:38 ping 무응답, 11:39 0%.
+- 11:43 SRV1 MAC 고정(사용자: CC2 5000.0b00.1b08·VMAC → Po20). 고정 전후 출력에서 1F2 MAC이 Po20 → Eth1/7로 바뀐 것 확인(되돌아온 사본으로 인한 오학습 실제 발생). 60초 캡처에서 CC2·VMAC·1F1·1F2·2F1·3F1의 멀티캐스트/브로드캐스트가 약 2배로 도착.
+- 그러나 **고정 뒤에도 CC2 ping 손실 87%, .1 100%** → CC2 손실의 원인은 SRV1 오학습만으로 설명되지 않음(앞선 설명 정정). 멀티캐스트 3초 간격이라 "직후 끊김" 대조도 약한 근거였음. 다음 확인: CC2에서 echo request 수신 여부(ethanalyzer), 경로 해시, 커널 drop.
+- SRV2 SNMP 응답 시작(11:46경 값 수집 확인).
+
+## 2026-12-01 11:51~12:01 CC2 손실 10분 기록 (운영망 시험, 서버에서 ping·헤더 캡처만)
+- ping 1,200번 중 258번 응답. 되는 구간 49개. 되는 구간의 시작 47/48이 CC2가 보낸 유니캐스트(ICMP 제외) 직후 1.2초 안(무작위 기준 22%), 끝 48/49가 CC2의 HSRP hello 0.7초 안(기준 27%). Po30 흔들림과는 무관(시작 6/48, 끝 1/49). hello 205개가 거의 모두 두 벌(211쌍).
+- 판단: 되돌아온 사본 때문에 **CC2 위치를 잘못 배우는 것은 맞고, 그 자리가 SRV1 표만이 아님**. SRV1에 고정했는데도 같으므로 SRV1 앞의 다른 학습 표, 유력한 것은 PNET 클라우드의 Linux 브리지(추정, PNET에서 `brctl showmacs`로 확인 필요). VMAC(.1)은 hello만 보내고 유니캐스트를 보내지 않아 항상 실패하는 것과도 맞음.
+- 같은 날 11:46경의 "SRV1 오학습만으로 설명되지 않음" 정정은 위치에 대한 것이고, 오학습 자체는 통계로 확인.
+- 12:35:06~12:35:20경 12대 모두 ping 100% 손실(같은 대역의 .250~.252는 0%). 12:35:24부터 장비 프레임 다시 들어옴. 직전 12:35:03에 SRV1·SRV2 vPC keepalive 수신 실패(직결선, VLAN 255와 무관한 선). PNET 전체가 잠깐 멈춘 것으로 추정(미확인).
+
+## 2026-12-01 13:07 PNET `bridge fdb` (사용자 화면)
+- NMS 서버 00:50:56:b7:83:ff = eth4 / pnet4. SRV1 E1/7 = vunl123_7 / pnet4(1F2 MAC이 여기 있음). **CC2 MAC은 pnet4에서 eth4(바깥)** → 서버→CC2 패킷이 eth4로 들어와도 같은 포트라 버려짐. CC2 위치 오학습이 pnet4 브리지에서 일어난다는 추정과 맞음(포트가 오가는 것은 아직 화면으로 못 봄).
+- CC2 MAC이 다른 브리지에도 있음: vunl123_6/pnet1(SRV1 E1/6), eth3/pnet3, vunl31_1/pnet2, vunl35_18/pnet5(pnet5 = eth5 + vunl35_18). CC2는 모든 SVI에 같은 MAC을 쓰므로 VLAN 100 쪽일 수 있으나, 바깥(eth3)에서 보이는 것은 확인 필요.
+- 제안(사용자 실행): pnet4 포트가 두 개인지 확인 뒤 `brctl setageing pnet4 0`(임시), 되돌리기 300. 근본은 ESXi.
+
+## 2026-12-01 13:11~13:16 pnet4 ageing 0(사용자 적용) 뒤 측정, PNET 화면, 정지 1건 포착
+- 1분 측정(13:12): CC2 68%, SRV2·.1 100% → 개선 안 보임(적용 여부 화면은 아직 없음).
+- PNET tcpdump(사용자): 서버→CC2 요청이 eth4로 들어와 30µs 만에 SRV1 쪽(Out)으로 나갔는데 SRV1에서 VLAN 255 태그로 나온 것은 약 6초 뒤. 서버 기록: 13:14:37부터 약 8초 동안 CC1·SRV1·ASA·access 등이 1초 넘게 늦은 응답(최대 8.2초), 13:14:45~46에 CC1·CC2·SRV1·SRV2 keepalive 동시 실패, 이어서 약 30초 전 장비 무응답(13:14:47~13:15:17경).
+- 판단: PNET 호스트 커널은 제때 움직였고 Nexus VM들이 약 8초 멈춘 모습(추정: 호스트 자원 부족). 뒤의 30초는 STP 재수렴(일반 포트·상대가 구형 STP라 2×forward-delay)과 맞음(추정). 12:35 전체 끊김도 같은 종류로 추정.
+- CC2·SRV2·.1의 상시 손실 원인은 이 정지와 별개이며 아직 미확정.
+
+## 2026-12-01 13:17 망 손실 조사 중단 (사용자 결정 "자원 문제면 그만하자")
+- 상태: Nexus가 동시에 수 초 멈춘 것은 관찰, 호스트 자원 부족은 추정(PNET vmstat·CPU Ready 출력 없음). CC2·SRV2·.1 상시 손실 원인 미확정. 폭주는 access `no ip routing` 뒤 0회.
+- 남겨 둔 변경(사용자 적용): SRV1 MAC 고정 2줄, SRV1 E1/7 normal, pnet4 ageing 0(적용 확인 화면 없음). 10분 ping 기록은 중간에 끝냄.
+
+## 2026-12-01 13:25 Ansible 준비 — Nexus SSH·호스트 키 확인, nms-ro 값 생성 (장비 로그인 없음)
+- TCP 22: CC1·CC2·SRV1 열림, SRV2·ASAv11·access 6대 닫힘/무응답. 호스트 키(RSA 1024, 로그인 전 단계) CC1 SHA256:7G7VNajlu+RYDgTt0qSZjdA6CfTs3NVGQomI9AsRwFs, SRV1 SHA256:OC+tvEs+0Uh/DeWh2jMzXnXRLtMoyWRorkvMEqiRNY4 → data/ansible/candidate_*(콘솔과 비교 전이라 known_hosts 아님). 컨테이너 paramiko 3.5.1로 두 장비 SSH 협상 성공.
+- .env에 NMS_RO_USER·NMS_RO_PASSWORD 추가(값 기록 안 함, 백업 backups/env.pre-ansible-2026-12-01). scripts/ansible_accounts.py(값은 사용자의 터미널에만 출력), 시험 1개. 전체 401개.
+- 발견(변경 안 함): 프로젝트 폴더에 root2 계정 rwx ACL, .env에 root2 읽기 ACL(root 셸에서 setfacl한 이력). root2는 sudo 그룹.
+
+## 2026-12-01 13:28 계정 값 되돌림 (사용자: 로그인 비밀번호 만들지 마)
+- .env의 NMS_RO_* 2줄·주석, scripts/ansible_accounts.py, 그 시험을 삭제(제가 추가한 것). .env는 추가 전과 같음. 장비 계정은 만든 적 없음(사용자가 붙였는지는 미확인). 접속 방법은 미정.
+
+## 2026-12-01 Ansible 접속 방법 ① 이미 있는 계정 (사용자 결정)
+- config/collect.yaml 변수 이름 NMS_SSH_*, `only_os: [nxos]`(로그인이 있는 종류만), evidence_collect.choose_devices, .env.example. 시험 1개. .env는 건드리지 않음(사용자가 값 입력). 여전히 enabled·ai_feed false. 백업 backups/pre-collect-login-2026-12-01.
+
+## 2026-12-01 13:36 Ansible 첫 실장비 수집 (PNET 장비 시험, 사용자 승인: 지문 비교 생략)
+- 계정은 사용자가 .env에 직접 입력. 호스트 키는 ssh-keyscan 값을 콘솔 비교 없이 등록(사용자 결정, CC1·SRV1). CC1 `show clock`·`show port-channel summary`·`show vpc brief` 11초, 오류 0. 이어서 CC1·SRV1에 목록의 NX-OS show 전부(결과는 대화 보고). enabled·ai_feed는 계속 false.
+
+## 2026-12-01 13:40~13:55 Ansible 자동 수집 켬(A), GPT 시험 2회(B) (사용자 승인)
+- CC2·SRV2 키도 비교 없이 등록. CC2 1차 timeout 1개·2차 ok, SRV2 ok(두 번). 4대 모두 같은 계정으로 로그인됨.
+- 켬: collect.yaml enabled true, start_after 13:43:53, 유닛 설치, 빌더 ExecStartPost 추가(/etc). 서비스 안에서 컨테이너가 쓰는 폴더를 data/evidence/.work로(PrivateTmp 문제), 새 사건이 없으면 100MB 스냅샷을 읽지 않음(anything_new). 403개 OK. 13:49:14 빌드 뒤 실행 확인. 새 사건에서의 자동 수집은 아직 없음(수동 2건 성공). 백업 backups/pre-collect-on-2026-12-01(되돌리기: enabled false).
+- GPT 시험 2회(운영 DB·Discord·Loki에 쓰지 않음, data/validation/2026-12-01/ai-collected-trial): 6da8ffe8 입력 7,659·출력 1,246 토큰, 9b625c89 4,895·1,266. 스키마 ok, 규칙 위반 0, 비밀값 포함 0, 비용 약 $0.14(단가 $5/$30 기준). 수집 시각과 로그 시각을 구분해 적음. 아쉬운 점: show interface status·port-channel summary가 고르게 잘려 해당 포트 줄이 빠짐, 재사용(cooldown) 때 포트별 명령이 빠짐.
+
+## 2026-12-01 14:49 수집 출력 다듬기·부족한 명령만 추가 수집
+- evidence_collect `trim`·`focus_ports`·`sessions_per_cooldown`, ai_analyze 프롬프트 22(뺀 줄은 장애 아님). 시험 2개 추가(405개 OK), ansible_selftest 12 OK. 저장된 출력으로 확인: 6da8ffe8 수집 부분 5,657 → 2,695자, show port-channel summary에 Po30 멤버 줄이 온전히 남음. 백업 backups/pre-collect-trim-2026-12-01.
+- 새 사건 자동 수집 확인(운영망 시험): ae43a112 CC2 ok, eb17b85c CC2 partial, d71169b5·a93d5ea4는 로그인할 장비가 없어 수집 안 됨 → 전에는 failed로 적혀 `no_target`으로 구분(시험 1개, 406개 OK).
+
+## 2026-12-01 Po30 흔들림 시간 분석 (읽기만, 저장된 로그)
+- CC2 Po30 E1/18·E1/19 각각 **up 뒤 정확히 약 90초**(118·120회 중 109·111회가 90초±2.5초) 만에 down, 6초 뒤 다시 up. LACP long timeout(30초×3)과 일치 → CC2가 처음 한 번 협상한 뒤 상대의 LACPDU를 90초 동안 못 받아 만료되는 것으로 판단. ASA가 주기 LACPDU를 안 보내는지, 중간에서 유실되는지는 미확인(ASA 출력 없음). CC1 Po30은 고정(on)이라 흔들림 로그 없음.
+- keepalive 정지와 겹치는 것은 238회 중 8회뿐. access·peer-link 등 다른 Po의 PORT_DOWN은 12-01 11:33 이후 0건.
+
+## 2026-12-01 PNET ebtables (사용자 적용, 화면으로 확인)
+- 원래 있던 nat PREROUTING 규칙: eth1 VLAN 100의 VMAC(f0:64)·CC1·CC2, eth2 VLAN 140의 VMAC(f0:8c) DROP(중복 포함 7개). pcnt: VLAN 100 VMAC 176,040, CC2 134,168, CC1 605, VLAN 140 VMAC 31,089 → **되돌아옴이 다른 VLAN에서 대량으로 실제 발생**하고 누군가 이미 막고 있었음.
+- eth4에 5개 추가(Nexus 50:00, IOL aa:bb:cc, HSRPv2 VMAC 0000.0c9f.f0xx, ASA 2대), 총 12개, pnet4 ageing 300 원복. 추가 직후 pcnt 0(서버가 분리된 상태). 효과는 재연결 뒤 측정.
+
+## 2026-12-01 15:14~15:24 ebtables eth4 규칙 뒤 10분 재측정 (운영망 시험)
+- CC1·CC2·SRV1·SRV2·ASAv11·access 6대 손실 0.0%(1,200번씩), ASAv12 6.8%(최장 6초), VIP .1 100%. CC2 이전 65~87%. eth4 규칙 pcnt 50:00 113, aa:bb:cc 51, VMAC 108(재연결 뒤). → 되돌아온 사본이 CC2·access 끊김의 원인으로 판단. 모든 장비 rtt 최대 약 4.7초(한 번의 정지, 손실 없음), 15:18:39 SRV keepalive 실패 1회. CC2 Po30은 약 95초 주기로 계속 흔들림.
+- ASA-2-106006은 11:33 이후 3,278건 전부 NMS(.254) → WAN .11/.12 UDP(사용자가 보여 준 예는 161/SNMP), MGMT에서 거부. WAN이 토폴로지에서 빠져 outside_a 경로가 없어진 것으로 추정(ASA 출력 없음).
+- Alloy 재시작(가상화 파트, 15:12경) 뒤 유실 없음: 15:10~15:14 JSONL 99줄 = Loki 99줄, rsyslog 대기 폴더 비어 있음.
+
+## 2026-12-01 WAN SNMP 조회 끔 (사용자 승인)
+- snmp_configs.py `NO_POLL_ROLES = {"wan"}`, Telegraf 재시작. 나머지 12대 블록은 전과 같음, 406개 OK. 백업 backups/pre-wan-poll-off-2026-12-01. WAN을 다시 붙이면 집합을 비우고 다시 생성.
+
+## 2026-12-01 15:34 AI에 수집 출력 넣기(B) 켬, 자동 복구 설계 문서(Notion)
+- collect.yaml `ai_feed: true`(사용자 승인, 시험 2회 뒤). AI 작업기 15:34 실행 확인, 경고 0. 새 사건에서의 실제 사용은 아직 확인 전. 끄기: ai_feed false(백업 backups/pre-collect-trim-2026-12-01/collect.yaml.pre-ai-feed).
+- Notion "네트워크 모니터링 시스템" 아래 "Ansible 자동 복구 설계 — 사용자 포트 차단(err-disabled)" 생성(설계만). 코드·장비 변경 없음. CLAUDE.md의 자동 복구 금지는 그대로.
+- 확인한 사실: PM-4-ERR_DISABLE은 링크 장애로 분류됨(실장비 원문 pagp-flap만), BLOCK_BPDUGUARD·ERR_RECOVER는 미분류. 사건 감지 15~53초(9건). access 로그 시각이 `*`(NTP 미동기)이고 약 1분 45초 빠름, ASA는 약 41초 느림.
+
+## 2026-12-02 08:52~09:30 L2 3단 방어 — 초안(nms-ansible) 합치기, 감지기 운영 시작(자동 복구 꺼짐)
+- 초안 검토: 시연 포트 1F1 Et0/2·1F2 Et0/3·Et0/4가 업링크(Po11·Po12 멤버)·없는 포트 → 1F1 Et2/1, 1F2 Et2/1·Et2/2로 변경(사용자 결정). 필드 fromhost_ip/msg → source_ip/raw, /opt/nms → data/, .env 이름 기존 유지. 운영 로그 재생: 초안 그대로면 진단 4,781회(11-28~12-02) → 30분 장비 제한 뒤 약 500회(하루 약 120).
+- 1F1: SSH 불가 이미지(`ip ssh` 없음) → 사용자가 telnet(login local, 기존 계정) 설정. Ansible `ansible.netcommon.telnet`로 show 확인(9초).
+- 변경: scripts/detector.py(초안 기반: 실제 경로·필드, inventory.csv, 기존 컨테이너·계정·하루 상한, 일반 장애는 장비당 30분, err-disable·루프는 상한 예외, remediation.yaml 매번 다시 읽기, 복구 횟수 파일 보관, 반쪽 줄 대기, 루프는 bpduguard 차단만 셈, 비밀값 가림, Loki source_kind=automation 직접 전송), scripts/evidence_collect.py(run_ansible playbook·extra, telnet 분리 `split_telnet`·`run_split`, `telnet_devices`), ansible/playbooks/collect_telnet.yml·port_recover_telnet.yml(dry_run, 저장 안 함), config/remediation.yaml(enabled false, user_ports), config/collect.yaml(telnet_devices 1F1·1F2, port_err_disabled·l2_loop 명령), NMS 5 "자동화 이력" 표, network-nms-detector.service, CLAUDE.md 자동 복구 예외(BPDU Guard 사용자 포트만). 이미지 network-nms-ansible:1 재빌드(이전은 :pre-detector-2026-12-02 태그).
+- 시험: 437개 OK(test_detector 29 = 초안 22 + 서버 맞춤 7, 기존 테스트 2개는 12-01 ai_feed 켠 뒤 운영 설정에 기대 깨져 있던 것 고침), ansible_selftest 12 OK, verify_dashboards 두 환경 오류 0. 1F1 실기(PNET 장비 시험, 설정 변경 없음): 복구 dry_run 13.4초(Et2/1 notconnect VLAN 1), l2_loop 진단 17.6초 명령 8/8.
+- 운영(09:23): 감지기 시작, 자동 복구 꺼짐. 09:24 CC2 Po30 실제 이벤트 → 진단 14.7초, automation 기록·Loki 확인. 백업 backups/pre-detector-2026-12-02. 초안은 /root/nms-ansible-draft로 옮김(저장소 밖).
+- 남은 문제: 시연 포트 장비 설정·노드 추가, 1F2 telnet, 자동 복구 켜기(사용자 승인), S2·S1 실측, Incident Builder·Discord 문구 연결, 온보딩 미리 보기.
+- 09:4x 사용자: 1F2에 무선이 있어 피함 → S1·S2 모두 1F1(S2 Et2/1, S1 Et2/2·Et2/3, 오늘 받은 show interfaces status 기준 빈 포트). remediation.yaml 1F2 [], collect.yaml telnet_devices [1F1], 시험 1개 추가(438개 OK), 감지기 재시작.
+
+## 2026-12-02 09:42 첫 실기 차단 (PNET 장비 시험, 자동 복구 꺼짐)
+- ROGUE-SW e0/0 no shutdown → 1F1: 09:42:01 SPANTREE-2-BLOCK_BPDUGUARD, 09:42:02 PM-4-ERR_DISABLE bpduguard Et2/1, 09:42:02 LINEPROTO down, 09:42:04 LINK-3-UPDOWN down(서버 수신 시각). bpduguard 실기 원문 처음 확보.
+- 감지기: 09:42:04 링크 다운 일반 진단 먼저(12.6초) → 09:42:17 판정 "자동 복구 꺼짐" → err-disable 진단 12.6초, 결과 `Et2/1 USER-PORT-DEMO err-disabled bpduguard`.
+- 고침: err-disable 판정 중이거나 30초 안에 막힌 포트의 링크 다운은 진단하지 않음(복구 지연 13초 방지). 시험 1개, 439개 OK, 감지기 재시작.
+- 09:46 1F1 Et2/1 손 복구(사용자 승인, ROGUE-SW shutdown 뒤): recovered 59.7초(증거 → 재확인 → shutdown/no shutdown → 30초 6회 connected). 1F1 로그 "Configured from console by admin on vty0 (192.168.255.254)".
+- 09:47 자동 복구 켬(remediation.yaml enabled true, 사용자 승인). 재시작 없이 다음 판정부터 적용.
+- 09:57 리허설용으로 1F1 Et2/1 자동 복구 횟수 기록 비움(사용자 선택 B, 이전 기록 백업 state.json.before-reset-0957), 감지기 재시작.
+- 09:57 S2 자동 복구 2회차(rem-20261202095734-539ab6): 차단 09:57:28.4 → 판정·시작 09:57:34.7(6.4초) → 변경 09:57:51~52(shutdown/no shutdown) → 즉시 재차단 09:57:51.4(ROGUE-SW가 아직 연결되어 BPDU 수신) → 결과 reblocked 09:58:34.4(총 66초). 같은 포트 30분 제한으로 재시도 안 함, 일반 진단만 실행(diag-20261202095834-fdef60). 안전 동작은 정상, 시연 타이밍 문제: 시작부터 변경까지 약 17초(증거 수집)라 장비를 빼는 시간이 모자람.
+- 10:01 S1 루프 시연(DESK-HUB e0/0-1 no shutdown): 1F1 Et2/3·Et2/2 동시 차단 10:01:55.4 → 감지기 "L2 루프 의심 [Et2/3, Et2/2] — 자동 복구 안 함" 10:02:00(4.6초) → 루프 추적 진단 diag-20261202100200-0b9895 ok 17.7초(Et2/1·2/2·2/3 err-disabled bpduguard 확인). 장비 시계가 수집 시각보다 약 1분 46초 빠름.
+- 10:02~10:05 관리자 승인 복구(사용자 "껐어 승인", approved_by User, cause l2_loop): Et2/2 dry_run 14초 → Et2/2 recovered 10:03:19~10:04:19(60초) → Et2/3 recovered 10:04:25~10:05:25(60초). 그러나 Et2/3이 올라온 10:04:41.9에 Et2/2가 BPDU로 다시 차단됨. CDP 로그상 Et2/3 상대는 DESK-HUB Ethernet0/1(살아 있음) → 허브 쪽 루프 경로가 아직 끊기지 않은 것으로 보임. 감지기는 Et2/2를 사용자 포트 아님으로 자동 복구하지 않고 진단만(diag-20261202100448-0b94ea). BPDU Guard 덕분에 실제 루프는 생기지 않음.
+- 10:07 사용자가 DESK-HUB 두 포트를 껐다가 하나(e0/0)만 다시 켬 → Et2/2 승인 재복구 rem-manual-20261202100756 recovered 10:07:56~10:08:56(60초), 이후 재차단 없음. CDP: Et2/2↔DESK-HUB e0/0 수신(10:08:50), Et2/3↔e0/1 CDP는 10:06:47 이후 끊김(e0/1 꺼짐과 일치). S1 완료: 차단 → 루프 판정 4.6초 → 진단 17.7초 → 원인 제거 → 승인 복구 포트당 60초.
+- 10:1x S2 재시도 준비(사용자 "B, 30초"): remediation.yaml loop.hold_sec 5→30(백업 remediation.yaml.pre-hold30) — 차단 후 30초 동안 장비를 뺄 시간을 준 뒤 판정. 시험이 운영값을 읽어 18개 실패 → 시험에서만 hold_sec 5로 고정, 운영값은 hold_sec ≥ window_sec 확인 추가(백업 test_detector.py.pre-hold30). 전체 시험 OK. state.json 비움(백업 state.json.before-reset-*), 감지기 재시작.
+- 13:44 사용자가 1F1 콘솔에서 시계 맞춤(SYS-6-CLOCKUPDATE, CONFIG_I by console 13:44:21).
+- 13:51 S2 3회차(hold 30초): 차단 13:51:54.4 / ERR_DISABLE 13:51:55.3 → 판정 13:52:26(31초) "자동 복구 안 함: 최근 10분 안에 설정 변경" — 13:44 콘솔 설정 변경 때문(안전장치 정상). 진단만 실행(diag-20261202135226-d593cc). 복구 횟수 기록은 그대로 비어 있음.
+- 13:55 Et2/1 준비 손 복구(ROGUE-SW 꺼진 상태).
+- 13:58 **S2 자동 복구 성공**(rem-20261202135910-e8ccd3, hold 30초): 차단 13:58:38.5 → ERR_DISABLE 13:58:39.5 → 판정·자동 복구 시작 13:59:10.8(차단 후 32.3초) → 포트 다시 켜짐 13:59:27.7(49.2초) → 30초 6회 connected 확인 후 recovered 14:00:09.8(차단 후 91.3초). 사용자가 차단 뒤 30초 안에 ROGUE-SW를 끔. 3단계 방어(차단 → 판정 → 단일 포트 자동 복구 / 루프 승인 복구) 시연 완료.
+- 14:0x 승인 복구도 자동화 이력에: detector.py `run_job()`(감지기 `_run`과 공용, 승인 시 mode manual·approved_by 기록), `approved_recover()`, CLI `--approve DEVICE INTF --cause bpduguard|l2_loop --by 이름 [--dry-run]`. 감지기 횟수 기록(state.json)은 건드리지 않음. Grafana NMS 5 "자동화 작업" 표에 방식(자동/관리자 승인)·승인자 열, 결과 "자동 복구 완료"→"복구 완료"(승인 복구에도 쓰이므로), dry_run·not_errdisabled 표시 추가. 백업 *.pre-approve, *.pre-approver. 시험 1개 추가 → 440 OK, verify_dashboards network·synthetic 오류 0. 실기: `--approve 1F1 Et2/2 --cause l2_loop --by User --dry-run` dry_run 13.8초, 파일·Loki(start/end, manual) 확인. 감지기 재시작 14:09:52.
+- 14:1x~14:4x 포트 차단 표시·자동화 결과 사건 연결(사용자 "추천대로", 사건 종류는 interface_link_failure 유지) — 스테이징(scratchpad/stage-rem)에서만 작업, 운영 미교체:
+  - 새 scripts/remediation_view.py: 사건 err-disable 근거 → `port_block`{cause, loop, loop_ports}(같은 장비 bpduguard 10초 안 2개 이상 = loop), data/automation 기록 → `remediation`{event_id, job, mode, approved_by, status, started_at, ended_at, duration_sec}. 같은 포트의 다음 차단 전까지만 연결(재처리에서 앞 사건이 뒤 사건 작업을 가져가던 문제 발견 후 고침).
+  - incident_builder.py run(): closes.mark 뒤 호출(운영 state 경로일 때만 자동화 파일 읽음, 실패해도 사건 처리 계속). incident_state.notify_hash: remediation·loop가 있을 때만 해시에 포함(다른 사건 해시 불변 시험).
+  - notify_discord.py: 제목 "포트 차단(BPDU Guard)" / "L2 루프 의심 — BPDU Guard 포트 N개", 상태 라벨 자동 복구 중·자동 복구 완료·승인 복구 완료·현장 확인 필요·관리자 확인 필요, "자동 복구" 필드, 바닥글 "자동 복구: BPDU Guard 사용자 포트만"(다른 사건은 그대로), 현장 확인 필요는 작업당 새 메시지 1번(onsite_sent 기록, 끝난 지 30분 넘은 작업은 수정만).
+  - 시험: test_remediation_view 9 + test_notify_port_block 7 → 스테이징 456 OK. 재처리(운영 SQLite 복사본 2개, 기존/새 코드 동시): 사건 630건 ID 동일, 새 키 외 차이 0(processed_at 시각만), port_block 11건, remediation 6건 모두 올바른 작업에 연결, state_changes 7(오늘 시연 사건만 Discord 수정 대상).
+- 14:31 운영 교체(사용자 "교체!"): 백업 backups/pre-remediation-view-2026-12-02/(incident_builder.py, incident_state.py, notify_discord.py) → remediation_view.py·시험 2개 먼저, 이어 incident_state·notify_discord·incident_builder 원자 교체. 전체 456 OK. 새 코드 첫 사건 처리 14:34:45: port_block 11·remediation 6, 오류 0, state_changes 6 → Discord 수정 6건(14:34:58 5건, 14:35:54 1건), 새 "현장 확인 필요" 메시지 0건(끝난 지 30분 넘음, 의도대로).
+- 14:3x 고침: 이미 복구된 루프 사건이 "관리자 확인 필요"로 보이던 것 → 복구된 사건은 기본 "복구"(초록). 스테이징 시험 → 교체(백업 notify_discord.py.swap1) → 전체 456 OK. 오늘 S1 루프 메시지 2건은 해시가 그대로라 다음 수정(AI 갱신 등) 때 새 문구로 바뀜.
+- 참고: 재처리·운영 로그에서 사건 처리 1회 약 56~66초(slow_run 연속) — Discord "감지"가 차단 후 약 53초 걸리는 원인. 별도 과제.
+- 14:40 1F1 온보딩 미리 보기(장비 변경·NMS 등록 없음): 초안 onboarding.yml은 SSH --check 전제라 IOL telnet에서 못 씀 → 저장소 표준(SYSLOG_CONFIGS·SNMP_CONFIGS 1F1 절)과 show 결과 비교로 대신(running-config·show snmp community 미사용). 이미 있음: Vlan255, Po11 trunk 255, Syslog, 로그 시각, NTP 서버. 추가 예정: NMS-SNMP ACL(없음), VLAN 255 이름, ifindex persist(확인 불가). 발견: NTP unsynchronized offset 약 24초(13:44 수동 시계 변경 뒤 SPIK), 옛 ntp server 192.168.100.5 잔재(reach 0). 결과 data/onboarding/1F1-preview-2026-12-02.md.
+- 14:5x 사용자 결정: 1F1 온보딩은 미리 보기만 — NMS-SNMP ACL 적용 안 함, VLAN 255 이름 그대로, 옛 ntp server 192.168.100.5 그대로.
+- 15:xx Notion 실행 가이드에 '추가 계획'(A·B·C·D, 날짜 없이)과 '추가 계획 갱신'(온보딩 안 1: 1F3 .107 1F1 Et3/0 업링크 제안, 작업 순서·시간, 발표 구성 반영) 기록. 사용자 결정: 11번 장표 삭제, 온보딩은 새 장비(안 1).
+- 15:0x 루프 즉시 판정(사용자 요청) + 안전 결함 수정: hold 30초 > window 10초가 된 뒤 판정 시각 기준으로 루프 포트를 세서, 30초 뒤 판정 때 두 포트가 창 밖 → 루프가 단일 포트로 처리될 수 있었음(사용자 포트 Et2/1이 끼면 자동 복구 위험, 실제 피해 없음: 오늘 S1 포트는 사용자 포트 아님). 고침: 보류에 마지막 차단 시각 기록, 루프 포트는 그 시각 기준으로 세고, 루프면 hold를 기다리지 않고 바로 판정. 루프 아닌 나머지 포트는 다시 보류. 시험 5개(버그 재현 포함) → test_detector 37, 전체 461 OK. 백업 backups/pre-loop-immediate-2026-12-02/. 감지기 재시작 15:11:58.
+  - 오늘 1F1 실제 로그 재생(가짜 실행기, 장비 접속 없음): S1 루프 판정 10:01:57(차단 10:01:55.4 → 약 2초, 이전 4.6초), S2 13:58 차단 → 13:59:10 자동 복구 시작(실제와 같음). 실측은 S1 리허설 때.
+- 15:1x~15:3x A. 웹 승인 복구 버튼(합성 시험 + 운영 서비스 반영, 장비 변경 없음):
+  - 새 scripts/recover_requests.py: 요청 형식·검증(장비·포트 Et숫자/숫자·원인 bpduguard|l2_loop·승인자 login@IP·요청 ID·2분 안), 대상 목록(사건 스냅샷의 열린 port_block), 결과 조회(자동화 이력의 request_id).
+  - close_web.py `/recover`: Grafana Admin·Editor 로그인·CSRF 토큰·Origin·Host 확인은 기존과 같음. 폼은 사건 ID만 받고 장비·포트·원인은 스냅샷에서 계산. "점검(변경 없음)" → 결과 "아직 차단됨"이 10분 안에 있을 때만 "승인 복구 실행" 버튼. 처리 중이면 중복 요청 거부. 요청 파일 data/remediation/approval-requests.jsonl(0600)에 한 줄만 씀 — 자격증명·docker 접근 없음.
+  - detector.py `WebApprovals`: 요청 파일을 따라 읽고(시작 시 과거 요청은 안 읽음) 다시 검증 + 정지 스위치 + 점검 통과 10분 안 + 점검 1번당 복구 1번 + 장비 작업 중이면 60초 기다렸다가 거절. 실행은 run_job(자동화 이력에 request_id·mode manual·approved_by). 거절도 이력에 status rejected·reason. `dry_status()`: dry_run인데 이미 정상이면 not_errdisabled.
+  - Grafana 사건 표 "처리" 칸 링크에 "포트 승인 복구 (차단·루프)" 추가(nms-incidents·nms-overview 재생성, verify_dashboards 두 환경 오류 0). close-web 유닛 ReadWritePaths에 요청 파일 추가(백업 *.etc·*.repo), daemon-reload, close-web·detector 재시작.
+  - 실기 확인(PNET 장비 시험, 읽기 전용): 요청 파일에 1F1 Et2/1 점검 요청 직접 기록(by claude-test) → 감지기 처리 → not_errdisabled 19.1초. /recover 비로그인 401. 브라우저 로그인 화면 확인은 사용자.
+- 15:27 발견·수정: 동시 진단 3개가 usage.json 임시 파일(usage.tmp)을 같이 써서 하나가 FileNotFoundError로 실패 — 오늘 12:04·13:42·14:24·15:26 4건(진단 실패 5건 중 3건 + 방금 1건의 원인). evidence_collect.write_json 임시 이름을 작성자별로, 감지기 사용량 갱신에 잠금. 동시 쓰기 시험 추가. 감지기 재시작.
+  - 시험: test_recover_requests 10 + test_close_web_recover 4 + grafana 1 + evidence 1, test_close_web 유닛 기대값 갱신 → 전체 477 OK. 백업 backups/pre-loop-immediate-2026-12-02/(*.pre-approve-web, *.pre-recover, *.pre-recover-link, *.pre-tmpname).
+- 15:4x C. MAC flapping(합성 시험 + 운영 로그 재생, 장비 변경 없음): detector.py `mac_flap_info()`(VLAN·포트: IOS SW_MATM-4-MACFLAP_NOTIF "between port A and port B", NX-OS L2FM_MAC_MOVE "moved from A to B" — 둘 다 원문 미확인, NX-OS L2FM_MAC_FLAP_DISABLE_LEARN 실제 원문은 포트 없음 → related_ports [] + related_ports_note, 포트를 지어내지 않음). KIND_OF mac_flap → l2_loop 명령(읽기 전용, 자동 조치 없음). 쿨다운 장비+VLAN 10분(MAC_FLAP_COOLDOWN_SEC), 장비별 30분 제한과 별개, PRIORITY 아님(하루 상한 적용). 진단 결과·자동화 이력에 vlan·related_ports. `diag_status()`: 출력 0 + 오류가 timeout·unreachable·refused뿐이면 status unreachable(모든 진단). 재생(11-28 이후 실제 로그 3,880줄, 가짜 실행기): 진단 24회(CC2 12·CC1 7·SRV1 5, 모두 VLAN 255), 하루 최대 12 — 사전 계산과 같음. 시험 5개 → 482 OK. INTEGRATION_CHECKLIST N-13 추가, CHECKLIST.md 재생성. 백업 backups/pre-macflap-2026-12-02/. 감지기 재시작.
+- 16:0x B. AI 조치 제안 — 스테이징만(scratchpad/stage-ai), 운영 미교체, AI 실호출 없음: ai_analyze.py `automation_part()`(사건 port_block·remediation 중 cause·loop·loop_ports·job·mode·status·duration_sec만, 승인자 이름·IP는 외부 API로 안 보냄), `AUTOMATION_PROMPT` 규칙 24~29(포트 차단·루프 원인 해석, BPDU Guard로 확산 없음, 결과 뜻, first_actions "현장에서 원인 제거" → "Grafana '포트 승인 복구'에서 점검 후 승인", shutdown/no shutdown 명령 제안 금지)는 automation이 있을 때만 붙음(다른 사건 프롬프트 그대로, 수집 출력 규칙처럼). 시험 test_ai_automation 4 → 스테이징 486 OK. 운영 S1 루프 사건(5c598d4c) 입력 미리 보기: automation {loop, Et2/2·Et2/3, loop 진단 ok 17.7초}, 프롬프트 3,747 → 4,743자(+996, 포트 차단 사건만). analysis_core에 새 필드가 없어 기존 사건 재분석 없음. 교체는 사용자 승인 대기.
+- 15:45 B 운영 교체(사용자 "교체!!!"): 백업 backups/pre-ai-automation-2026-12-02/ai_analyze.py → test_ai_automation.py·ai_analyze.py 원자 교체. 전체 486 OK. AI 작업기 다음 실행 Result=success, 운영 스냅샷에서 automation 입력이 붙는 사건 11건 = port_block 사건 11건. 기존 사건 재분석 없음. 실제 AI 답은 S1 리허설의 새 루프 사건으로 확인 예정.
+- 16:1x D 수치 재집계 → docs/records/metrics-2026-12-02.md (자동 진단 54회·6대·평균 17.6초·명령 210개, 실패·일부 수집 원인, 복구·루프·MAC flap 재생 수치, 측정/재생/가정 구분).
+- 16:1x Notion 실행 가이드에 '추가 계획 진행 결과'(A·B·C 완료, 발견·수정 2건, D 수치표, 남은 것) 회색 박스 추가.
+- 16:17 S1 리허설(현재 코드, PNET 장비 시험): DESK-HUB e0/0-1 no shutdown → 1F1 Et2/3·Et2/2 차단 16:17:39.64 → 감지기 "L2 루프 의심" 16:17:41.16(**1.5초**, 루프 즉시 판정) → 루프 추적 진단. 사건 생성 16:18:43(64초, 사건 처리기 1회 약 60초), Discord 감지 16:19:25(106초).
+  - AI: 90초 묶음 규칙으로 루프 사건 2건이 같은 시각의 CC2 Po30(E1/18, ASA 쪽 LACP 반복 플랩) 사건 묶음에 들어가 CC2가 대표 → AI 결과 16:25(약 7분)가 CC2 중심(원인 1 CC2 Po30, 원인 2 1F1 BPDU Guard 별도 사건), 포트 차단 규칙 미적용. → 포트 차단 사건 AI 묶음 분리·대기 단축을 스테이징에서 작업(사용자 승인).
+  - 웹 승인 버튼(사용자 Grafana 로그인 cisco): Et2/2 점검 16:26:30 요청 → dry_run 13.2초 → 승인 복구 16:26:59 → 포트 up 16:27:16 → recovered 16:27:59(59.5초). Et2/3 점검 16:27:01 요청(1F1 작업 중이라 대기) → dry_run → 승인 복구 16:28:18 → recovered 16:29:18(59.5초). 이력에 mode manual·approved_by 기록.
+- 16:3x 포트 차단 AI 묶음 분리·대기 단축 — 스테이징만(scratchpad/stage-grp): incident_state.py burst_key()(port_block이면 (port_block, 장비), 나머지 general), assign_groups()가 키가 다른 대표에 붙이지 않음, 포트 차단 사건은 SNMP 대기 없이 gate 열림, 묶음 조용함 기준 PORT_BLOCK_GAP_SEC 15초(일반 90초 그대로). 시험 test_ai_burst 4개 추가 → 스테이징 490 OK. 재생(운영 SQLite 복사본 2개, 기존/새 reconcile): changes·ai_due·notify_due 같음, 상태 행 차이 0(새 규칙은 새 사건에만). 교체는 사용자 승인 대기.
+- 16:30 포트 차단 AI 묶음 분리 운영 교체(사용자 "추천대로 ㄱㄱ"): 백업 backups/pre-ai-burst-split-2026-12-02/ → incident_state.py·test_ai_burst.py 원자 교체, 전체 490 OK, 다음 빌더 실행 확인.
+- 16:34 S1 2차 리허설(AI 묶음 분리 교체 후, PNET 장비 시험): 차단 16:34:55.9 → 루프 판정 16:34:57.5(1.6초) → 사건 생성 16:35:53(57초) → Discord 감지 16:36:36(100초) → ai_ready 16:36:49(루프 두 포트만 한 묶음, CC2 사건과 분리) → AI 호출 16:37:31 → AI 완료 16:38:39(약 2분 45초, 1차 약 7분). AI 답: 원인 "1F1 Et2/2·Et2/3 사이 L2 루프"(높음), 조치 "현장에서 원인 제거 → Grafana 포트 승인 복구에서 점검 후 승인 → 연결 장비 확인", 복구 제안 "허브·케이블 고리 제거 후 승인 복구(원인 제거 전 재가동하면 다시 차단됨)", shutdown 명령 제안 없음.
+- 16:5x 발표용 Grafana 스크린샷 9장(Firefox headless, Grafana 로그인은 .env 값 사용·출력 없음): 전체 현황, 자동화 작업 표, 사건 목록, S1 AI·타임라인, S2 타임라인·AI, 1F1 로그, 승인 복구 화면 → Notion '발표용 Grafana 스크린샷 (장표별)' 페이지(실행 가이드 하위). 발견: Grafana 사건 목록 '종류'는 포트 차단도 '링크 장애'로 표시(incident_summary 라벨, Discord만 바뀜). 16:45 2차 승인 복구 때 Et2/2를 켜자 Et2/3 다시 차단 — DESK-HUB 두 포트가 켜져 있던 것으로 보임(안전장치 정상).
+- 17:0x 발표 결정(사용자가 위임): 수동 처리 시간 비교는 빼고 R3 측정 칸 '무인 복구 91.3초 · 사람 개입 0번'. Grafana 사건 목록 '종류' 칸(포트 차단도 '링크 장애')은 지금 안 고침 — incident_summary가 상태 변화 때 Loki에 한 번 쓰는 값이라 지난 사건 사진은 안 바뀌고 AI 단계 교체 절차 필요. 발표 뒤 과제.
+
+## 2026-12-03 CC2 Po30 반복 플랩 원인 확인 (읽기 전용, 장비 변경 없음)
+- 로그(11-28~12-03): CC2 Po30 "No operational members" 1,339줄(12-01 이후 플랩 약 660회), 간격 중앙값 96초(대부분 약 90초), 물리 링크 down 로그 0, CC1 Po30은 0.
+- CC2 show lacp(읽기 전용): E1/18 보냄 20,494 / 받음 4,504(22%), E1/19 20,495 / 4,518, 양쪽 active·Long Timeout(30초), 상대 ASAv12(50-28-b4-0-75-0) Age 79·81초 → 90초 상대 정보 시간 초과마다 멤버 이탈, 다음 PDU에 약 5초 뒤 재합류.
+- CC1 show port-channel summary: Po30 Protocol NONE(고정 묶음) — 11-30 13:10 전환이 CC1엔 남고 CC2는 저장되지 않아 Nexus 재시작(11-30 10:24 이후) 뒤 LACP로 돌아감(WORKLOG 11-30 "CC2 Po30은 LACP(고정 묶음이 저장되지 않음)").
+- ebtables(12-01) 이전부터 있어 ebtables 원인 아님. ASAv12 PDU 유실 원인(ASA·PNET 쪽)은 미확인(ASA 접속 방법 미정).
+- 제안(사용자 실행, PNET 실기 확인 필요): CC2 `interface ethernet 1/18-19` → `no channel-group 30` → `channel-group 30 mode on` → `copy running-config startup-config`, CC1도 `copy running-config startup-config`. 변경 중 CC2↔ASAv12 Po30 몇 초 끊김(Active ASAv11은 CC1 쪽).
+- 09:1x Grafana '종류' 칸 — 스테이징(scratchpad/stage-ks)만: incident_summary.kind_label()(port_block이면 '포트 차단(BPDU Guard)'·'L2 루프 의심(BPDU Guard)', 나머지 KIND_LABEL 그대로), 시험 2개 → 스테이징 492 OK. 새 상태 기록부터 적용(지난 사건 Loki 기록은 그대로). 교체 승인 대기.
+- 09:25 사건 처리기 속도 1단계(사전 승인 범위: 스테이징 → 재생 비교 → 백업 → 교체 → 시험): 프로파일(운영 복사본) 110초 중 integrate() 74초, 그중 in_dict_order 36초(present() 2천만 번) — by_root_entity/by_root_port 목록이 플랩마다 사건을 쌓아(CC2 Po30) 이벤트마다 약 600개를 거름. 고침: `live()`가 조회 때 목록을 '있고 아직 대상을 소유한 사건'만 남기도록 정리(소유를 잃은 사건은 다시 소유자가 될 경로가 없고, 지운 사건은 돌아오지 않으므로 결과 불변). 재생(같은 복사본·같은 입력, 기록 251만 줄로 중복된 조건): 기존 114.6/117.0초 → 새 89.8/92.4초(약 22% 단축), 사건 693·미분류 164·진단 6·events 전체 동일(processed_at 제외). 백업 backups/pre-builder-index-prune-2026-12-03/, 교체 09:25:02, 전체 490 OK. 남은 시간 대부분: 기록 JSON 읽기(약 13초)·스냅샷 쓰기(약 10초)·토폴로지 묶기 등.
+- 09:30 Grafana '종류' 칸 운영 교체(사용자 "교체!"): 백업 backups/pre-kind-label-2026-12-03/ → incident_summary.py·test_incident_summary.py 원자 교체, 전체 492 OK, AI 작업기 Result=success. 새 상태 기록부터 '포트 차단(BPDU Guard)'·'L2 루프 의심(BPDU Guard)'.
+- 사건 처리기 교체 뒤 운영 실행 시간: 145초(09:28, 같은 시각 전체 시험·재생 실행과 겹침) → 52·60(시험 실행 중)·49초. 교체 전 하루 평균 54~61초. 시험이 겹치지 않은 시간대 평균은 다시 측정 필요.
+- 09:4x 사건 처리기 교체 뒤 운영 5회(다른 작업 없음): 49.5·53.2·44.2·44.4·65.8초, 평균 51.4초·중앙값 49.5초 (교체 전 최근 시간대 평균 58~61초) → 약 15~20% 단축.
+- 10:0x CC2 Po30 확인(읽기 전용): 사용자 변경 뒤 Po30(SD) Protocol NONE·멤버 없음(noOperMem), E1/18·19는 Po30 밖 개별 trunk connected — 'no channel-group 30'만 적용, 'channel-group 30 mode on' 거부 추정. 09:29:39 이후 Po30 로그 없음(플랩은 멈췄으나 묶음이 깨진 상태). 사용자에게 'channel-group 30 force mode on' 재적용·확인 요청.
+
+## 2026-12-03 일시 접속 끊김 원인 (읽기 전용 분석)
+- InfluxDB snmp_system sysUpTime 26시간: 모든 장비가 하루 8~21번 약 90초(조회 2번) 끊김, 여러 장비가 같은 순간에 함께(05:42 9대, 09:00 7대, 08:11 5대). Telegraf 로그: 그 순간 장비 대부분 request timeout.
+- 같은 분에 Nexus 4대(vPC domain 10·20 양쪽) `VPC-2-PEER_KEEP_ALIVE_RECV_FAIL` 동시 발생(26시간 148분): SNMP 끊김 시각 05:02·05:42·06:37·07:17·08:06·08:11·08:13·08:36·08:53·08:57·09:00·09:27이 거의 모두 일치. 09:00 창에서 CC2 Syslog는 계속 도착(장비→서버 일부 정상), ASA scanning drop 폭주·NTP 시계 재설정 동반.
+- 판단: 서버·수집기 문제가 아니라 PNET 안 가상 장비(특히 Nexus)가 수십 초씩 멈추는 현상(자원 부족 추정, 11월 PNET 멈춤과 같은 계열). 15:42·15:44 unreachable, 16:15 ping 끊김도 같은 종류로 봄. 확인 방법: 끊김 시각에 PNET 호스트 top(CPU steal·메모리·스왑), 안 쓰는 노드 종료.
+- 부수 발견: 서버 ARP에서 ASAv12(.22) FAILED — CC2 Po30 묶음이 깨진(멤버 없음) 상태라 ASAv12 관리 경로가 끊긴 것으로 보임.
+- 10:4x Ansible 진단 가시화 — 스테이징만(scratchpad/stage-ans): collect.yaml 장애별 명령 보강(12개 새 명령 CC2·1F1 실기 확인, 읽기 전용), evidence_collect <po>(Port-channel만, 멤버 포트엔 LACP 명령 출력 없음 확인), incident_summary record=collected(사건별 Ansible 명령·출력, 파일 버전당 1번, 첫 전송 약 0.8MB), ai_analyze가 evidence_dir 전달, Grafana NMS 5 'Ansible 진단 — 실행한 명령과 출력'(선택 사건) + 'Ansible 장애별 대응표'(collect.yaml에서 생성). 시험 test_ansible_visibility 5 → 스테이징 497 OK. 교체 승인 대기.
+- 10:41 Ansible 가시화 운영 교체(사용자 "교체 ㄱㄱ"): 백업 backups/pre-ansible-visibility-2026-12-03/ → evidence_collect·collect.yaml·incident_summary·ai_analyze·grafana_dashboards·nms-incidents.json·시험 교체, 감지기 재시작(새 명령 목록), 전체 497 OK.
+  - 실수·수정: verify_dashboards가 새 패널 LogQL 오류(line_format 안 줄바꿈) 1건 → AI 패널처럼 백틱 문자열로 고치다 생성기에 실제 줄바꿈을 넣어 문법 오류(생성 실패, 배포된 JSON은 그대로) → 즉시 `\n`으로 수정, 재생성, verify 두 환경 오류 0, 전체 497 OK. 백업 grafana_dashboards.py.swap1.
+  - Loki: 지난 사건 84건의 명령 출력이 전송 완료로 기록됐지만 조회는 최근 사건 3건만 — 과거 시각(수집 시각)으로 보낸 줄은 저장 청크로 내려간 뒤에야 3시간보다 오래된 구간 조회에 보이는 것으로 판단(수동 재전송 204, 조회는 아직 없음). 새 사건은 수집 직후 보내므로 바로 보임. 1~2시간 뒤 재확인 필요. (시험용 probe 줄 1건 source_kind=probe 기록됨)
+
+## 2026-12-03 Loki 지난 사건 Ansible 출력 미표시 원인 확인 (읽기 전용 + probe)
+- 증상: 10:44:49 한 번에 보낸 사건 84건 collected 줄 중 조회되는 건 3건(48b4a4b7·a3bb554b·f7261c0c). 경계: 수집 시각이 전송 약 2시간 16분 전 이내인 사건만 보임.
+- Loki 지표: discarded too_far_behind 29건(이전 probe 수준), rate_limited 6,646건(429는 push 실패 → loki_sync 미기록이라 이번 누락과 무관). 84건 약 350줄은 거부되지 않음.
+- probe(새 스트림, source_kind=probe probe_run=04fd24): 30분~1일 전 타임스탬프 모두 204, 폐기 증가 0. 조회는 2.5시간 전까지만 보이고 3시간·12시간·1일 전은 안 보임 → `query_ingesters_within: 3h` 때문에 쿼리어가 인제스터에는 최근 3시간만 묻고, 그보다 오래된 시각은 청크가 저장소로 내려간(chunk_idle_period 30m) 뒤에야 보임. 이전 "entry too far behind" 400은 기존 스트림에 옛 시각을 넣은 경우(collected는 사건·장비별 새 스트림이라 해당 없음).
+- 확인: 11:16 collected가 보이는 사건 2 → 64건(청크 flush 뒤). 11:3x 사건별 직접 조회: 출력이 있는 65건 중 64건 보임(Series API 집계는 50건으로 적게 나옴 — 조회 방식 차이). 1건 66546e31(1F1, 수집 12-02 07:36 UTC, 4줄)만 그때 조회 0줄 → 아래 '66546e31' 항목에서 원인 확인. 코드 수정 불필요(사건별 새 스트림이 유지되는 한). 운영 영향: 앞으로도 과거 시각으로 처음 보내는 줄은 최대 약 30분+ 늦게 보일 수 있음.
+
+## 2026-12-03 Ansible 패널 ERROR 표시 수정 + 장표 5 캡처
+- 원인: Loki가 저장 때 출력 본문의 "input error"·"output error"를 보고 detected_level=error를 붙임 → Grafana가 show interface 명령을 ERROR로 표시.
+- 변경: scripts/grafana_dashboards.py Ansible 패널 LogQL에 `| label_format detected_level="unknown"`, tests/test_ansible_visibility.py 기대값 1줄(먼저 실패 확인). nms-incidents.json 재생성. 백업 backups/pre-collected-level-2026-12-03/.
+- 시험: 전체 497 OK, verify_dashboards network·synthetic 오류 0, Grafana API로 새 쿼리 반영 확인, 화면에서 ERROR → UNK 확인(합성 시험 + 운영망 화면 확인).
+- 장표 5 캡처(사건 f7261c0c CC2 Po30, 시간 범위 08:54~09:05): data/presentation/slide5-1-incident-log-ai.png(사건 요약·타임라인·AI), slide5-2-ansible-output.png(show port-channel summary + show interface Ethernet1/19 좌우 합성). Notion '발표용 Grafana 스크린샷 (장표별)' ⑪ 절 추가.
+- 발견(미수정): 사건 목록 11/28 일부 행 '최근 시각' Invalid date.
+
+## 2026-12-03 사건 목록 Invalid date 수정 (병합 사건)
+- 원인: 병합(merged)된 사건의 마지막 state 기록은 스냅샷이 없어 last_event_at·root_device가 null → 표가 groupBy `last`로 그 null을 가져와 formatTime이 "Invalid date". "진행 여부: 병합·재분류 포함"에서만 보이고(NMS 5), NMS 1 '최근 사건' 표의 '시각' 칸도 같은 구조(lifecycle 필터 없음). null 정렬 때문에 내림차순 맨 위에 올라와 있었음.
+- 변경(scripts/grafana_dashboards.py): 두 표 모두 groupBy 전에 last_event_at을 time으로 변환, last_event_at·root_device는 `lastNotNull`(NMS 1 시각 칸은 `max`), 범위 안에 null만 있는 사건은 값 매핑 "Invalid date" → "-"(NO_DATE). tests/test_grafana_dashboards.py 시험 1개 추가(먼저 실패 확인). nms-incidents.json·nms-overview.json 재생성. 백업 backups/pre-merged-invalid-date-2026-12-03/.
+- 시험: 전체 498 OK, verify_dashboards network·synthetic 오류 0(No data 7 = 선택 사건 기본값이 출력 없는 사건이라 AI·Ansible 패널 비어 있음, 이번 변경과 무관). 화면(운영망 화면 확인): NMS 5 병합 포함 목록 최근 시각 순 정렬, 맨 아래 11/28 병합 행 '-' 표시, NMS 1 최근 사건 정상.
+- 참고(미수정): 병합 사건 중 마지막 상태가 '감지'인 행에 '완료하기' 버튼이 보임(기존 동작).
+
+## 2026-12-03 66546e31 Ansible 출력 미표시·중복 원인 (읽기 전용 + 패널 1줄)
+- Loki 로그: 01:40~03:00 UTC 'flushing stream'에 collected 스트림 65개 사건 모두 있음(66546e31 포함, 9.7kB = 같은 1F1 사건 4.9kB의 2배). 이전 세션이 01:51 UTC 이 사건으로 시험 조회·수동 재전송(204)한 흔적.
+- 결과: 같은 시각·같은 내용 줄이 두 번 들어가 이 스트림만 늦게 flush → 11:3x 조회 때 인덱스가 아직 없어 0줄, 지금은 보임(명령마다 2줄). Loki는 다른 청크의 같은 줄을 합치지 않음.
+- 조치: Loki 데이터는 지우지 않음. Ansible 패널 dedupStrategy none → exact(완전히 같은 줄 한 번만, 줄에 명령·수집 시각 포함이라 다른 출력은 안 합쳐짐). tests/test_ansible_visibility.py 기대값 1줄(먼저 실패 확인). 백업 backups/pre-merged-invalid-date-2026-12-03/*.pre-dedup.
+- 시험: 전체 498 OK, verify_dashboards 두 환경 오류 0. 화면: 66546e31 명령 4개가 한 번씩 표시(운영망 화면 확인). 결론: 지난 사건 65건 모두 조회됨.
+
+## 2026-12-03 사건 처리기 속도 2단계 (스테이징 → 재생 비교 → 백업 → 교체, 사전 승인 범위)
+- 프로파일(운영 복사본, 입력 복사본을 운영 입력과 같은 식별자로 읽는 재생 래퍼 scratchpad/tools/runb.py — 그냥 복사하면 125만 줄을 새로 넣어 251만 줄 중복 조건이 됨): 43초 중 assemble 16.2·스냅샷 쓰기 14.2(이벤트 직렬화 5.5, 문자열 비교 1.6)·분류 결과 읽기 8.9초, GC가 약 10초.
+- 변경 scripts/incident_builder.py: (1) `CachedEvent` — 분류 캐시(record_events, ensure_ascii=False)에서 읽은 이벤트는 저장 JSON에서 "_datetime"만 뺀 문자열을 스냅샷 줄로 재사용(바뀐 이벤트는 dict(e, ...) 복사본이라 다시 직렬화, 중첩 "_datetime"이면 재사용 안 함), (2) write_snapshot 크기 먼저·바이트 비교, (3) main()에서 gc.disable()(1회 실행 프로세스, RSS 3.5→3.0GB로 늘지 않음). tests/test_builder_stage2.py 7개.
+- 재생(같은 복사본·같은 입력): 스냅샷 4개 파일 바이트 동일, record_events·unclassified_groups 동일(새 코드는 지문 변경으로 캐시 재구성 — 재구성 결과도 동일), incident_state 1,948행 동일(시각 칸 제외). 시간 기존 45초 → 새 코드 29.5~36초.
+- 13:00:23 운영 교체(백업 backups/pre-builder-stage2-2026-12-03/), 전체 505 OK. 첫 실행 캐시 재구성 99초, 이후 8회 26.2~29.7초(평균 27.8초, 교체 전 41~45초, 약 35% 단축). 이전 세션 재생 복사본(scratchpad replay-perf·replay-rem 약 3.8GB) 삭제해 디스크 확보.
+
+## 2026-12-03 NMS 6 "Ansible 작업" 대시보드 (사용자 요청: 사건 번호에 Ansible 작업을 딱 맞춰서)
+- 연결 방식: 감지기(detector.py) `LineReader`가 입력 파일을 바이트로 따라 읽으며 줄마다 빌더 event_id(sha256(경로:dev:ino:오프셋:+줄)[:20])를 계산 → 작업 extra·자동화 기록에 `trigger_event_ids`(진단 1개, 단일 차단 복구 1개, 루프는 루프 포트들). incident_summary `load_jobs()`·`job_lines()`: 원인 로그 ID가 사건 근거에 있을 때(link trigger) 또는 remediation_view가 연결한 복구(link remediation)만 `record=ansible_job`(작업당 1번, 끝난 뒤) + 결과 파일의 명령·출력 `record=ansible_output`. 시간만으로 묶지 않음. 승인자는 로그인 이름만(주소 제외). ai_analyze `detector_jobs()`는 운영 evidence 폴더일 때만 켬.
+- Grafana nms-ansible(NMS 6): 사건별 감지기 작업 표, 사건별 증거 수집 표(사건 ID 누르면 선택), 사건 정보, 흐름(① 처음 장애 로그 5줄 direction forward → ② 감지기 작업 → ③ 증거 수집 명령 → ④ AI, 최신이 위), 감지기 명령·출력, 증거 수집 명령·출력, 대응표(접힘). 표는 merge 변환(여러 프레임), 흐름 줄은 job 라벨이 JSON job을 가려 job_extracted 사용.
+- 시험: tests/test_ansible_by_incident.py 9개(줄 ID = 빌더 record_id, 회전, 트리거 전달, 연결 규칙, 대시보드), test_detector follow 기대값을 (줄, ID)로, test_grafana 화면 6개 → 전체 514 OK, verify_dashboards 두 환경 오류 0. 백업 backups/pre-ansible-dashboard-2026-12-03/(*.swap1 포함).
+- 운영(13:12 감지기 재시작): 13:17~13:18 실제 작업 6건(vPC keep-alive 진단 4, ASA failover 2)의 원인 로그 ID 6개가 모두 빌더 이벤트와 일치, 사건 4건에 연결·Loki 전송, NMS 6 화면에서 확인(운영망 화면 확인). 포트 차단 사건의 지난 복구 11건(출력 16줄)도 remediation 연결로 전송(지난 시각이라 약 30분 뒤 보임).
+- 한계: 12-03 13:12 이전 감지기 작업은 원인 로그 ID가 없어 사건에 연결하지 않음(포트 복구 제외). ASAv11/12 진단은 '로그인 정보 없음'(ASA 접속 방법 미정, 기존 상태).
+
+## 2026-12-03 Notion·Git
+- Notion '발표용 Grafana 스크린샷 (장표별)'에 ⑫ NMS 6 절 추가(사건별 작업 표·흐름, 감지기 명령 출력, f7261c0c 흐름 3장). 파일 data/presentation/nms6-*.png.
+- Git(사용자 요청: Network_NMS만): 작성자 sungjve / GitHub noreply 주소로 기존 커밋 작성자 교체 + 12-02~03 작업 커밋, origin https://github.com/sungjve/Network-NMS.git(비어 있는 공개 저장소) 연결. 올라가는 파일 165개(data/·backups/·.env·면접 문서 제외), .env 값·키 모양 문자열 검사 통과(GRAFANA_BIND_IP 사설 주소만 일치, 시험용 가짜 키). push는 사용자가 VSCode 터미널에서 직접(서버에 사용자 GitHub 인증 없음).

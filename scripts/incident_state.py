@@ -14,7 +14,7 @@ leave the tables byte-identical. AI and Discord are never called from here.
 
 import hashlib
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 HASH_SCHEMA = 1
 FLAP_DOWN_OBSERVATIONS = 3          # a target with this many down observations is "flapping"
@@ -28,6 +28,18 @@ AI_FIRST_WAIT_SEC = 60              # first analysis at the latest this long aft
 # AI_GROUP_MAX_SEC after the leader); members show the leader's result. Proposals (INTEGRATION_CHECKLIST F-26).
 AI_GROUP_GAP_SEC = 90
 AI_GROUP_MAX_SEC = 300
+# 2026-12-02: a BPDU Guard port block (incident["port_block"], remediation_view.py) has a known cause and its own AI rules.
+# It never shares an AI burst with other incidents (S1 rehearsal: the loop joined an unrelated CC2 Po30 burst and the AI
+# answered about CC2). Port blocks of one device still share one burst (the two loop ports). They skip the SNMP wait and
+# their burst is quiet after PORT_BLOCK_GAP_SEC (loop ports block within 10 s).
+PORT_BLOCK_GAP_SEC = 15
+
+
+def burst_key(incident: dict | None) -> tuple:
+    """Incidents may share an AI burst only with the same key."""
+    if incident and incident.get("port_block"):
+        return ("port_block", incident.get("device"))
+    return ("general",)
 NOTIFY_MAX_ATTEMPTS = 3              # failed attempts per notification before giving up (non-critical states)
 NOTIFY_BACKOFF_SEC = (60, 300, 900)  # wait after failed attempt 1, 2, 3
 NOTIFY_PERSIST_SEC = 900             # detected / recovered keep retrying at this interval after that
@@ -172,8 +184,14 @@ def analysis_hash(incident: dict, snmp: str | None = None) -> str:
 
 
 def notify_hash(incident: dict, analysis: str) -> str:
-    return _digest({"analysis": analysis, "status": incident.get("status"),
-                    "targets": sorted([*_target_key(t), t.get("state")] for t in incident.get("targets", []))})
+    body = {"analysis": analysis, "status": incident.get("status"),
+            "targets": sorted([*_target_key(t), t.get("state")] for t in incident.get("targets", []))}
+    if remediation := incident.get("remediation"):
+        # 2026-12-02: a new automation result edits the Discord message. Only when present, so other hashes stay the same.
+        body["remediation"] = [remediation.get("event_id"), remediation.get("status")]
+    if (incident.get("port_block") or {}).get("loop"):
+        body["loop"] = True
+    return _digest(body)
 
 
 # ---------------------------------------------------------------- storage helpers
@@ -274,7 +292,7 @@ def reconcile(db, incidents: list[dict], now: datetime) -> dict:
         else:
             groups.setdefault(target, []).append(row)
 
-    changes, writes, gate_open = 0, {}, {}
+    changes, writes, gate_open, keys = 0, {}, {}, {}
 
     def stage(row):
         writes[row["incident_id"]] = row
@@ -323,17 +341,20 @@ def reconcile(db, incidents: list[dict], now: datetime) -> dict:
                 _log(db, at, incident_id, "reanalyze", version=row["analysis_version"], analysis_hash=a_hash)
         row.update(root_time=incident.get("time") or "", kind=incident.get("kind") or "",
                    status=incident.get("status") or "", analysis_hash=a_hash, analysis_snmp_part=part, notify_hash=n_hash)
+        keys[incident_id] = burst_key(incident)
         if row["ai_ready_at"] is None:
             detected = _parse(row["detected_at"])
-            if detected is None or ai_gate_open(incident) or now - detected >= timedelta(seconds=AI_FIRST_WAIT_SEC):
+            if detected is None or ai_gate_open(incident) or now - detected >= timedelta(seconds=AI_FIRST_WAIT_SEC) \
+                    or incident.get("port_block"):
                 gate_open[incident_id] = True
         _db_alias_drop(db, incident_id)
         stage(row)
 
-    assign_groups(writes, previous, now)
+    assign_groups(writes, previous, now, keys)
     for incident_id, row in writes.items():
         if row["lifecycle"] == "active" and row["ai_ready_at"] is None and gate_open.get(incident_id) \
-                and group_quiet(writes, row, now):
+                and group_quiet(writes, row, now, PORT_BLOCK_GAP_SEC if keys.get(incident_id, ("general",))[0] == "port_block"
+                                else AI_GROUP_GAP_SEC):
             row["ai_ready_at"] = at
             _log(db, at, incident_id, "ai_ready", version=row["analysis_version"], group=row.get("ai_group"))
     for incident_id, row in writes.items():
@@ -367,7 +388,7 @@ def _leader(row: dict) -> str:
     return row.get("ai_group") or row["incident_id"]
 
 
-def assign_groups(writes: dict, previous: dict, now: datetime) -> None:
+def assign_groups(writes: dict, previous: dict, now: datetime, keys: dict | None = None) -> None:
     """AI bursts (2026-11-23). A member whose leader is no longer an active incident follows the leader's successor,
     or becomes its own leader. A new incident (no AI attempt yet, not ready) joins the newest open burst."""
     active = {i: r for i, r in writes.items() if r["lifecycle"] == "active"}
@@ -390,6 +411,8 @@ def assign_groups(writes: dict, previous: dict, now: datetime) -> None:
             if id(leader) in waiting or leader is row or _leader(leader) != leader["incident_id"] or not leader.get("detected_at") \
                     or leader.get("ai_status") == "skipped":
                 continue
+            if keys is not None and keys.get(leader["incident_id"], ("general",)) != keys.get(row["incident_id"], ("general",)):
+                continue  # 2026-12-02: port blocks and other incidents never share a burst
             members = [r for r in active.values() if _leader(r) == leader["incident_id"] and r is not row]
             if detected - _parse(leader["detected_at"]) > timedelta(seconds=AI_GROUP_MAX_SEC) \
                     or _parse(leader["detected_at"]) > detected:
@@ -404,13 +427,13 @@ def assign_groups(writes: dict, previous: dict, now: datetime) -> None:
             row["ai_group"] = row["incident_id"]
 
 
-def group_quiet(writes: dict, row: dict, now: datetime) -> bool:
+def group_quiet(writes: dict, row: dict, now: datetime, gap: int = AI_GROUP_GAP_SEC) -> bool:
     """A leader is ready once its burst had no new member for AI_GROUP_GAP_SEC (or AI_GROUP_MAX_SEC passed)."""
     if _leader(row) != row["incident_id"] or row.get("ai_group") is None:
         return row.get("ai_group") is None  # rows without a burst (no detected_at): as before
     detected = [_parse(r["detected_at"]) for r in writes.values()
                 if r["lifecycle"] == "active" and _leader(r) == row["incident_id"] and r.get("detected_at")]
-    return (now - max(detected) >= timedelta(seconds=AI_GROUP_GAP_SEC)
+    return (now - max(detected) >= timedelta(seconds=gap)
             or now - min(detected) >= timedelta(seconds=AI_GROUP_MAX_SEC))
 
 
@@ -440,6 +463,24 @@ def _db_alias_drop(db, incident_id: str) -> None:
 
 def _parse(text: str | None) -> datetime | None:
     return datetime.fromisoformat(text) if text else None
+
+
+def parse_start_after(value) -> datetime | None:
+    """config start_after (notify.yaml / ai.yaml): ISO 8601 with offset. Empty = no cutoff."""
+    if not value:
+        return None
+    stamp = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+    if stamp.tzinfo is None:
+        raise ValueError(f"start_after needs an offset: {value}")
+    return stamp.astimezone(timezone.utc)
+
+
+def started(row: dict, start_after: datetime | None) -> bool:
+    """False for an incident detected before the cutoff: the workers leave it alone (its row is not changed)."""
+    if start_after is None:
+        return True
+    detected = _parse(row.get("detected_at"))
+    return detected is not None and detected >= start_after
 
 
 def ai_due(row: dict, now: datetime) -> bool:

@@ -11,6 +11,7 @@ Type=oneshot
 ExecStart=/usr/bin/python3 /root/Network_NMS/scripts/incident_builder.py --snmp-source influx --snmp-bucket network-snmp --quiet-unchanged
 LogLevelMax=notice
 # Notification worker runs after each build; '-' and --no-block: its failures never fail or delay the builder.
+ExecStartPost=-/usr/bin/systemctl start --no-block network-nms-collect.service
 ExecStartPost=-/usr/bin/systemctl start --no-block network-nms-ai.service
 ExecStartPost=-/usr/bin/systemctl start --no-block network-nms-notify.service
 NoNewPrivileges=true

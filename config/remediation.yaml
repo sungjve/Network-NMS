@@ -1,0 +1,44 @@
+# err-disabled 자동 복구 정책 (Notion "Ansible 자동 복구 설계" 6절 기준). scripts/detector.py가 판단할 때마다 다시 읽는다.
+# 하나라도 조건에 맞지 않으면 복구하지 않고 진단만 한다.
+
+enabled: true                    # 전체 정지 스위치. false면 진단만 (2026-12-02 09:47 사용자 승인으로 켬)
+
+allowed_causes:
+  - bpduguard
+
+allowed_devices:                 # access 스위치만
+  - 1F1
+  - 1F2
+  - 2F1
+  - 2F2
+  - 3F1
+  - 3F2
+
+# 사용자 포트 목록 — 업링크·Port-channel 멤버·topology-links.csv에 있는 포트는 넣지 않는다
+user_ports:
+  # 2026-12-02: e0/0~e0/3은 Po11·Po12 업링크(topology-links.csv)라 쓰지 않는다. e2/x는 11-28 설정에서 비어 있던 포트.
+  # 2026-12-02 사용자: 1F2에는 무선이 붙어 있어 피한다 → S1·S2 모두 1F1.
+  #   S2 개인 스위치 → 자동 복구: Et2/1.  S1 책상 허브 루프(Et2/2·Et2/3) → 루프 판정, 진단만(사용자 포트 목록에 없어도 루프 판정은 된다)
+  1F1: [Et2/1]
+  1F2: []
+  2F1: []
+  2F2: []
+  3F1: []
+  3F2: []
+
+limits:
+  per_port_cooldown_sec: 1800    # 같은 포트 30분에 1번
+  per_port_daily_max: 3          # 같은 포트 하루 3번
+  recent_config_change_sec: 600  # 최근 10분 안에 설정 변경 로그가 있으면 관리자 작업 중으로 보고 건너뜀
+  storm_ports: 3                 # 5분 안에 차단 포트가 3개 이상이면 자동 복구하지 않음
+  storm_window_sec: 300
+
+verify_seconds: 30
+
+# L2 루프 판정 — bpduguard 차단을 바로 복구하지 않고 잠깐 기다렸다가 판단
+#   개인 스위치 연결: 포트 1개만 막힘 → 자동 복구
+#   책상 허브 루프 : 같은 스위치 포트 2개 이상이 거의 동시에 막힘 → 루프, 자동 복구 안 함
+loop:
+  hold_sec: 30       # bpduguard 차단 후 판단까지 기다리는 시간 (2026-12-02 5→30: 장비를 뺄 시간을 준 뒤 복구, 사용자 결정)
+  window_sec: 10     # 이 시간 안에 같은 장비에서 막힌 포트를 함께 본다
+  min_ports: 2       # 이 수 이상이면 루프

@@ -79,7 +79,7 @@ sudo systemctl enable --now network-nms-incident.timer
 ```
 
 - 운영 서버의 `/etc/rsyslog.d/10-remote.conf`에는 가상화 파트가 관리하는 ESXi 분기가 더 있다. 그래서 저장소 원본으로 덮어쓰지 않는다(가상화 수신 설정은 이 저장소에 두지 않음).
-- Grafana: `http://<GRAFANA_BIND_IP>:3000` → `Network NMS` 폴더.
+- Grafana: `http://<GRAFANA_BIND_IP>:3000` → `Network NMS` 폴더. 사건 표의 "✔ 완료하기"는 `scripts/close_web.py`(포트 3001, Grafana 로그인 필요)를 연다.
 - 경로 시험(장비 연동 증거로 쓰지 않음): `logger -n 127.0.0.1 -P 514 -d -t nms-test 'NMS_PATH_TEST_고유값'`. 그 뒤 `tail /var/log/remote/network-events.jsonl`로 확인한다.
 - AI·Discord 스크립트의 기본값은 dry-run이다. 운영 유닛에만 `--call`·`--send`가 들어 있다.
 
@@ -121,7 +121,7 @@ sudo systemctl enable --now network-nms-incident.timer
 ## 시험
 
 ```bash
-python3 -m unittest discover -s tests        # 합성 테스트 353개 (외부 서비스 불필요)
+python3 -m unittest discover -s tests        # 합성 테스트 497개 (외부 서비스 불필요)
 python3 scripts/simulate.py                  # 장애 시나리오(scenarios/*.yaml) 재현 → 기대 결과 비교
 python3 scripts/topology_check.py            # 토폴로지 표 검사
 ```

@@ -158,6 +158,49 @@ class BurstTest(unittest.TestCase):
         state.assign_groups(rows, {}, NOW)
         self.assertEqual(rows["b"]["ai_group"], "b")
 
+    # ── 2026-12-02: BPDU Guard port blocks get their own burst (S1 rehearsal joined a CC2 Po30 burst) ──
+    @staticmethod
+    def blocked(incident, device=None):
+        return dict(incident, device=device or incident["device"],
+                    port_block={"cause": "bpduguard", "loop": True, "loop_ports": ["Ethernet2/2", "Ethernet2/3"]})
+
+    def test_port_block_never_joins_another_burst(self):
+        w = Worker()
+        found = incidents(3)
+        general, loop_a, loop_b = found[0], self.blocked(found[1], "1F1"), self.blocked(found[2], "1F1")
+        w.tick([general], 0)
+        w.tick([general, loop_a, loop_b], 5)
+        rows = w.rows()
+        self.assertEqual(rows[general["incident_id"]]["ai_group"], general["incident_id"])
+        self.assertEqual(rows[loop_a["incident_id"]]["ai_group"], loop_a["incident_id"])       # leader of its own burst
+        self.assertEqual(rows[loop_b["incident_id"]]["ai_group"], loop_a["incident_id"])       # the two loop ports share one
+        w.tick([general, loop_a, loop_b], 21)                                                 # 16 s quiet, no SNMP wait
+        self.assertEqual(w.calls, [(21, loop_a["incident_id"])])
+        w.tick([general, loop_a, loop_b], 96)                                                 # the general burst: 90 s rule
+        self.assertEqual(w.calls[-1], (96, general["incident_id"]))
+        self.assertEqual(len(w.calls), 2)
+
+    def test_general_incident_does_not_join_a_port_block_burst(self):
+        w = Worker()
+        found = incidents(2)
+        loop_a, general = self.blocked(found[0], "1F1"), found[1]
+        w.tick([loop_a], 0)
+        w.tick([loop_a, general], 5)
+        self.assertEqual(w.rows()[general["incident_id"]]["ai_group"], general["incident_id"])
+
+    def test_port_blocks_of_different_devices_are_separate(self):
+        w = Worker()
+        found = incidents(2)
+        a, b = self.blocked(found[0], "1F1"), self.blocked(found[1], "1F2")
+        w.tick([a, b], 0)
+        rows = w.rows()
+        self.assertEqual((rows[a["incident_id"]]["ai_group"], rows[b["incident_id"]]["ai_group"]), (a["incident_id"], b["incident_id"]))
+
+    def test_burst_key(self):
+        self.assertEqual(state.burst_key({"device": "1F1", "port_block": {"cause": "bpduguard"}}), ("port_block", "1F1"))
+        self.assertEqual(state.burst_key({"device": "CC2"}), ("general",))
+        self.assertEqual(state.burst_key(None), ("general",))
+
     def test_payload_carries_the_burst_and_its_direct_evidence(self):
         found = incidents(2)
         restart = dict(found[1], evidence=[dict(found[1]["evidence"][0], raw="%SYS-5-RESTART: System restarted --")])

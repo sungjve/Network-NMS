@@ -361,3 +361,19 @@ Syslog로는 보이지 않는 CPU 과부하·메모리 과다 사용을 사건�
 - 빌더 `ASA_ETHERNET`: ASA 한 자리 포트(Ethernet0~7)를 정규화한다(전에는 토폴로지 키가 소문자 원문이라 ASA 물리 포트 로그가 링크와 맞지 않았다).
 - Grafana 토폴로지: NMS 서버 노드(SRV1 E1/7 아래, "수집 서버")를 추가했고, 역할별 장비 수에서는 뺀다. ASA Failover 선은 SNMP ifName FO·STATE로 상태를 본다.
 - 운영 재생: 사건 778 → 315건. CC1·CC2 E1/19(ASA 링크)가 11-27~28에 수백 번 깜빡여 링크마다 따로 열리던 사건 463건이 같은 링크 사건으로 합쳐졌다(Discord 메시지 "병합됨" 수정).
+
+### 사건 수동 완료와 알림 기준 시각 (2026-11-30)
+
+- `scripts/incident_close.py` list / close / undo / history. 완료는 `data/incidents/manual-closes.jsonl`에 한 줄을 덧붙이고(삭제 없음), 빌더가 그때 열려 있던 대상에 복구 이벤트(`NMS-5-MANUAL_CLOSE`)를 넣는다. 근거는 그대로 남고, 같은 자원이 다시 장애가 나면 새 사건이 된다. 사건에 `closed_by.reason=manual`, Discord에는 "수동 완료(누구): 이유"가 붙는다. 읽지 못한 줄은 경고만 내고 건너뛴다.
+- Grafana 버튼(2026-11-30): NMS 1 최근 사건·NMS 5 사건 목록의 "처리" 열 → `scripts/close_web.py`(network-nms-close-web.service, 192.168.0.8:3001). 화면에서 이유를 확인하고 "완료"를 누르면 같은 `manual-closes.jsonl`에 한 줄이 붙는다("완료 취소"는 undo). 주소가 바뀌면 유닛의 `--bind`와 생성기 `CLOSE_URL`을 함께 고친다(테스트가 불일치를 잡는다).
+  - 로그인: 쿠키는 포트를 가리지 않으므로 브라우저가 `grafana_session`을 3001에도 보낸다. 요청마다 Grafana `/api/user`·`/api/user/orgs`로 확인하고 Admin·Editor만 허용한다. 비밀번호를 받거나 저장하지 않고 쿠키를 기록하지 않는다. 기록되는 사람은 `로그인@접속 IP`다. Grafana에서 확인하지 못하면 열지 않는다(503).
+  - 방어: Host·Origin 확인, 로그인별 HMAC 토큰, 본문 4KB 제한, iframe 금지. 유닛은 `ProtectSystem=strict` + `ProtectHome=read-only`(strict만으로는 /root에 쓸 수 있다)로 쓰기 가능한 파일이 `manual-closes.jsonl` 하나뿐이고 `.env`는 막혀 있다. 이 파일을 새 inode로 교체(복원)하면 서비스를 다시 시작한다.
+- `config/notify.yaml`·`config/ai.yaml`의 `start_after`: 그 시각 전에 감지된 사건은 Discord·AI 대상에서 뺀다(DB는 그대로). 두 파일의 값을 같게 둔다.
+- 빌더 타이머는 5초 격자가 아니라 빌드가 끝난 뒤 5초다(`OnUnitInactiveSec`). 빌드가 5초를 넘으면 `After=`가 걸린 Discord·AI 유닛이 시작하지 못했기 때문이다.
+
+### 증거 수집과 GPT 입력 연결 (2026-12-01, 수집 켜짐·GPT 입력 꺼짐)
+
+- `scripts/evidence_collect.py`가 사건 장비와 이웃(최대 4대)에 config/collect.yaml의 show 명령을 Ansible(별도 Docker 이미지)로 보내고 `data/evidence/<사건>/evidence.json`에 남긴다. 자세한 구조와 켜는 순서는 docs/ansible-design.md 11장.
+- `ai_analyze.py`: `ai_feed: true`일 때만 payload에 `collected`, 시스템 프롬프트에 `COLLECTED_PROMPT`가 더해진다. 꺼져 있으면 입력과 프롬프트가 예전과 같다(운영 사건 597건으로 비교, 차이 0). 수집을 기다리는 시간은 `ai_ready_at`부터 최대 `max_wait_sec`. 늦게 온 수집은 다시 분석하지 않는다.
+- 사건 이력(Loki) 상태 줄: 상태 표가 스냅샷 파일보다 앞선 순간에는 기록하지 않고 다음 실행으로 미룬다(`behind`). 전에는 옛 상태를 올리고 완료로 표시해 복구된 사건이 Grafana에 열림으로 남을 수 있었다(597건 중 5건).
+- 수집 출력 다듬기(2026-12-01): GPT에 줄 때 범례·구분선을 빼고, 표 형태 명령은 사건의 포트(대상·링크 양 끝·묶음) 줄만 남긴다(`trim`, 뺀 줄 수는 `other_ports_omitted`). 10분 재사용 중에도 **없는 명령만** 더 묻는다(`sessions_per_cooldown` 3번까지, 출력마다 받은 시각 `at`).

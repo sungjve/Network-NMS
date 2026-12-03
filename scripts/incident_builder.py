@@ -7,6 +7,7 @@ Classify records and project incident history from an append-only local ledger.
 import argparse
 import csv
 import fcntl
+import gc
 import hashlib
 import importlib.util
 import io
@@ -1433,6 +1434,21 @@ def integrate(events: list[dict], mapping: dict, modes: dict | None = None,
     def in_dict_order(entries):
         return sorted((entry for entry in entries if present(entry)), key=lambda entry: order[id(entry)])
 
+    def live(index, key):
+        """The index list for `key`, pruned in place to incidents that are present and still own a target (2026-12-03).
+
+        Every lookup through by_root_entity / by_root_port keeps only owners (open roots), and an incident that owns
+        nothing never becomes an owner again in this loop (events reach an incident only through owners, or as
+        supporting lines that do not change ownership), and a removed incident never returns. Dropping such entries
+        therefore changes no result; it stops the lists from growing with every flap (CC2 Po30: about 600 entries
+        scanned per event, 20 million checks per run)."""
+        entries = index.get(key)
+        if not entries:
+            return ()
+        entries[:] = [entry for entry in entries
+                      if present(entry) and any(owners.get(target) is entry for target in entry["_targets"])]
+        return entries
+
     def entity(event):
         return (event["device"], event["kind"], event["scope"],
                 event.get("vrf"), event.get("process"))
@@ -1499,7 +1515,7 @@ def integrate(events: list[dict], mapping: dict, modes: dict | None = None,
             add(incident, event, key, "repeat_observation_of_open_resource")
             continue
         if kind in {"interface_link_failure", "port_channel_down"}:
-            open_roots = [entry for entry in in_dict_order(by_root_entity.get(key, ()))
+            open_roots = [entry for entry in in_dict_order(live(by_root_entity, key))
                           if any(owners.get(target) is entry for target in entry["_targets"])]
             partial = open_roots[-1] if open_roots else None  # last in dict order, as the reversed scan
             if partial:
@@ -1508,7 +1524,7 @@ def integrate(events: list[dict], mapping: dict, modes: dict | None = None,
 
         relation = ospf_relation(event, mapping) if kind == "ospf_neighbor_down" else None
         if kind == "ospf_neighbor_down":
-            links = [entry for entry in in_dict_order(by_root_port.get((event["device"], event["interface"]), ()))
+            links = [entry for entry in in_dict_order(live(by_root_port, (event["device"], event["interface"])))
                      if entry["_root"]["kind"] in {"interface_link_failure", "port_channel_down"}
                      and link_matches(entry["_root"], event)]
             open_links = [entry for entry in links if owners.get(entity(entry["_root"])) is entry]
@@ -1531,7 +1547,7 @@ def integrate(events: list[dict], mapping: dict, modes: dict | None = None,
         by_root_port.setdefault((event["device"], event["interface"]), []).append(incident)
         add(incident, event, key, "initial_observation")
         if kind in {"interface_link_failure", "port_channel_down"}:
-            for other in in_dict_order(by_root_port.get((event["device"], event["interface"]), ())):
+            for other in in_dict_order(live(by_root_port, (event["device"], event["interface"]))):
                 root = other["_root"]
                 if root["kind"] != "ospf_neighbor_down" or not link_matches(event, root):
                     continue
@@ -1803,9 +1819,7 @@ def assemble(events: list[dict], unclassified: list[dict], as_of: datetime | Non
     close_quiet_points(incidents, as_of)
     if snmp:
         snmp["unavailable"] = attach_snmp(incidents, topology, snmp)
-    return incidents, unclassified, [
-        {k: v for k, v in event.items() if k != "_datetime"} for event in unique
-    ], diagnostics
+    return incidents, unclassified, [snapshot_event(event) for event in unique], diagnostics
 
 
 def analyze(items: list[dict], devices: dict, mapping: dict, modes: dict | None = None,
@@ -1910,13 +1924,52 @@ def update_classification(db, devices: dict, mapping: dict, fingerprint: str) ->
     return status
 
 
+class CachedEvent(dict):
+    """An event as loaded from record_events (builder speed stage 2, 2026-12-03). `line` is its snapshot line: the stored
+    JSON (ensure_ascii=False, like the snapshot) without "_datetime"; `size` its key count when loaded. The builder copies
+    the events it changes (dict(e, ...)), so an untouched cached event reaches the snapshot exactly as it was stored."""
+    __slots__ = ("line", "size")
+
+
+DATETIME_FIELD = re.compile(r', "_datetime": "[^"\\]*"|"_datetime": "[^"\\]*", ')
+
+
+def cached_event(text: str) -> CachedEvent:
+    event = CachedEvent(json.loads(text))
+    event["_datetime"] = datetime.fromisoformat(event["_datetime"])
+    line = None
+    if text.count('"_datetime": ') == 1:  # a nested "_datetime" key would make the textual cut ambiguous
+        cut_text, cuts = DATETIME_FIELD.subn("", text, count=1)
+        line = cut_text if cuts == 1 else None
+    event.line, event.size = line, len(event)
+    return event
+
+
+def cached_line(event) -> str | None:
+    """The stored snapshot line, only while the event still has the keys it was loaded with."""
+    return event.line if type(event) is CachedEvent and len(event) == event.size else None
+
+
+def snapshot_event(event: dict) -> dict:
+    """The snapshot form of an event (no "_datetime"). An unchanged cached event keeps its stored line; anything else is
+    a plain dict and is serialized when written."""
+    public = {k: v for k, v in event.items() if k != "_datetime"}
+    if type(event) is not CachedEvent or event.line is None or len(event) != event.size:
+        return public
+    out = CachedEvent(public)
+    out.line, out.size = event.line, len(public)
+    return out
+
+
+def snapshot_text(rows: list[dict]) -> str:
+    return "".join((cached_line(row) or json.dumps(row, ensure_ascii=False)) + "\n" for row in rows)
+
+
 def load_classified(db):
     """(events in record order, unclassified groups in first-seen order, as_of) from the cache."""
     events = []
     for (text,) in db.execute("SELECT event FROM record_events ORDER BY seq"):
-        event = json.loads(text)
-        event["_datetime"] = datetime.fromisoformat(event["_datetime"])
-        events.append(event)
+        events.append(cached_event(text))
     unclassified = [json.loads(text) for (text,) in db.execute("SELECT entry FROM unclassified_groups ORDER BY first_seq")]
     as_of = meta_get(db, "classify_as_of")
     return events, unclassified, datetime.fromisoformat(as_of) if as_of else None
@@ -1991,15 +2044,15 @@ def load_sibling(name: str):
 
 def write_snapshot(path: Path, rows: list[dict]) -> bool:
     """Atomically replace `path`; returns False (and leaves the file alone) when the content is unchanged."""
-    text = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
-    try:
-        if path.read_text(encoding="utf-8") == text:
+    data = snapshot_text(rows).encode("utf-8")
+    try:  # 2026-12-03 stage 2: a different size is a change without reading the old file; otherwise compare bytes
+        if path.stat().st_size == len(data) and path.read_bytes() == data:
             return False
-    except (OSError, UnicodeError):
+    except OSError:
         pass
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+    with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as stream:
         try:
-            stream.write(text)
+            stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
             Path(stream.name).replace(path)
@@ -2064,6 +2117,10 @@ def main() -> None:
     parser.add_argument("--run-stats", action="store_true", help="print the stored run statistics as JSON and exit")
     args = parser.parse_args()
     state = args.state or args.output.with_suffix(".sqlite")
+    # 2026-12-03 speed stage 2: one short process per 5-second tick that holds ~400k long-lived event dicts; the cyclic
+    # GC kept rescanning them (about 10 s of 44 s on the production copy). The process exits after one run, so memory
+    # is returned anyway; peak RSS measured the same with GC off (about 3 GB).
+    gc.disable()
     if args.run_stats:
         print(json.dumps(read_run_stats(state), sort_keys=True))
         return
@@ -2085,6 +2142,7 @@ def run(args, parser, state: Path) -> None:
     snmp = resource_source = None
     # Stage 3 (2026-11-23): stored CPU / memory threshold records are always replayed; new ones need a source.
     resources = load_sibling("resource_alerts")
+    closes = load_sibling("incident_close")  # manual closes (2026-11-30), next to the state database
     if args.snmp_source != "none":
         with args.inventory.open(newline="", encoding="utf-8") as stream:
             synthetic = any(row["environment"] == "synthetic" for row in csv.DictReader(stream))
@@ -2163,10 +2221,21 @@ def run(args, parser, state: Path) -> None:
                     db.execute("RELEASE resources")
             resources.ensure_schema(db)
             events = events + [historic_source_ip(e) for e in resources.load_events(db, devices)]
+            close_rows, close_bad = closes.load(state.parent / closes.FILE_NAME)
+            if close_bad:
+                print(f"{'<4>' if quiet else ''}manual_closes_unreadable lines={close_bad}")
+            events = events + closes.events(close_rows)
             if snmp:
                 snmp.update(cache=SnmpCache(db), now=now)
             incidents, unclassified, events, diagnostics = assemble(
                 events, unclassified, as_of, mapping, modes, formats, topology, snmp)
+            closes.mark(incidents)
+            try:  # 2026-12-02 port-block view + detector automation results (auxiliary, production state only)
+                view = load_sibling("remediation_view")
+                production_state = state.resolve().parent == (ROOT / "data/incidents").resolve()
+                view.mark(incidents, ROOT / "data/automation" / view.FILE_NAME if production_state else None)
+            except Exception as error:  # noqa: BLE001 - never blocks incidents
+                print(f"{'<4>' if quiet else ''}remediation_view_error reason={type(error).__name__}: {error}")
             files_changed = 0
             for path, rows in (
                 (args.output, incidents),

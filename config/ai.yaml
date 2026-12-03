@@ -12,3 +12,6 @@ reasoning_effort: "low"        # gpt-5.x reasoning models; "" = omit the paramet
 # Loki push for source_kind=incident_summary. Loki is not published on the host; use the container IP
 # (docker inspect network-nms-loki-1). Empty = no push. See INTEGRATION_CHECKLIST.md N-7.
 loki_push_url: "http://172.18.0.2:3100/loki/api/v1/push"
+# Incidents detected before this time are left alone (2026-11-30, user: the backlog of 11-28 11:30 .. 11-30 is not sent;
+# both workers were starved by 20 s builds). ISO 8601 with offset; empty = no cutoff. Keep notify.yaml and ai.yaml equal.
+start_after: "2026-11-30T11:30:00+09:00"

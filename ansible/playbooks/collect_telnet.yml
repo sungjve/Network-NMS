@@ -1,0 +1,38 @@
+---
+# Read only, for IOS switches that have no SSH in this PNET image (2026-12-02: 1F1·1F2, telnet only from the NMS server).
+# Same allow-list as collect.yml. The raw session text goes back; scripts/evidence_collect.py splits it per command and
+# masks secrets before anything is stored.
+- name: Collect show output over telnet
+  hosts: all
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Refuse anything that is not a plain show command
+      ansible.builtin.assert:
+        that:
+          - nms_commands | length > 0
+          - nms_commands | reject('match', '^show [A-Za-z0-9 ./_:-]+$') | list | length == 0
+          - nms_commands | select('search', '(?i)running-config|startup-config|tech-support') | list | length == 0
+        quiet: true
+
+    - name: Run the commands in one session
+      ansible.netcommon.telnet:
+        host: "{{ ansible_host }}"
+        user: "{{ lookup('env', 'NMS_USER') }}"
+        password: "{{ lookup('env', 'NMS_PASSWORD') }}"
+        login_prompt: "Username: "
+        password_prompt: "Password: "
+        prompts: ["{{ inventory_hostname }}[>#]"]
+        timeout: 25
+        command: "{{ ['terminal length 0'] + nms_commands }}"
+      register: nms_session
+      ignore_errors: true
+      no_log: true
+
+    - name: Hand the output back
+      ansible.builtin.copy:
+        dest: "/work/out/{{ inventory_hostname }}.json"
+        mode: "0600"
+        content: "{{ {'telnet': nms_session.stdout | default(''), 'commands': nms_commands, 'failed': nms_session.failed | default(true),
+                      'msg': nms_session.msg | default('')} | to_json }}"
+      no_log: true

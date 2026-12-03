@@ -709,6 +709,22 @@ def incident_link(field_title: str = "사건 ID") -> list:
 
 # ---------------------------------------------------------------- dashboards
 
+CLOSE_URL = "http://192.168.0.8:3001"  # scripts/close_web.py (network-nms-close-web.service, 2026-11-30)
+
+
+def close_button() -> dict:
+    """"처리" column: the status once more, shown as a button-like link to the manual close page."""
+    return {"matcher": {"id": "byName", "options": "처리"}, "properties": [
+        {"id": "mappings", "value": [{"type": "value", "options": {"감지": {"text": "✔ 완료하기", "color": "blue", "index": 0},
+                                                                   "부분 복구": {"text": "✔ 완료하기", "color": "blue", "index": 1},
+                                                                   "복구": {"text": "-", "color": "text", "index": 2}}}]},
+        {"id": "custom.cellOptions", "value": {"type": "color-text"}}, {"id": "custom.width", "value": 105},
+        {"id": "links", "value": [{"title": "이 사건 완료 처리", "url": CLOSE_URL + '/?id=${__data.fields["사건 ID"]}', "targetBlank": True},
+                                  # 2026-12-02 승인 복구 (BPDU Guard 차단·루프 포트만 화면에 나옴, 실행은 감지기가 재검증 후)
+                                  {"title": "포트 승인 복구 (차단·루프)", "url": CLOSE_URL + '/recover?id=${__data.fields["사건 ID"]}',
+                                   "targetBlank": True}]}]}
+
+
 STATUS_COLORS = [{"type": "value", "options": {"감지": {"color": "red", "index": 0}, "부분 복구": {"color": "orange", "index": 1},
                                                 "복구": {"color": "green", "index": 2}}}]
 
@@ -719,27 +735,34 @@ def link_to(uid: str, title: str, params: str) -> dict:
 
 
 def recent_incidents_transform() -> list:
-    """Newest state per incident; last_event_at split into date / time (KST) columns (2026-11-26 feedback)."""
-    cols = ("kind_label", "status_label", "root_device", "confidence", "ai_cause")
+    """Newest state per incident; last_event_at split into date / time (KST) columns (2026-11-26 feedback).
+    2026-12-03: a merged incident's newest state line has last_event_at / root_device null, and "last" showed "Invalid date".
+    last_event_at becomes a time field before grouping so date = lastNotNull and time = max both skip nulls."""
+    cols = ("kind_label", "status_label", "confidence", "ai_cause")
     fields = {"incident_id": {"aggregations": [], "operation": "groupby"}}
     fields.update({c: {"aggregations": ["last"], "operation": "aggregate"} for c in cols})
-    fields["last_event_at"] = {"aggregations": ["last", "lastNotNull"], "operation": "aggregate"}
-    names = {"incident_id": "사건 ID", "last_event_at (lastNotNull)": "날짜", "last_event_at (last)": "시각",
-             "status_label (last)": "상태", "kind_label (last)": "종류", "root_device (last)": "루트 장비",
-             "confidence (last)": "확신", "ai_cause (last)": "AI 원인 요약"}
-    order = ["incident_id", "last_event_at (lastNotNull)", "last_event_at (last)", "status_label (last)", "kind_label (last)",
-             "root_device (last)", "confidence (last)", "ai_cause (last)"]  # organize indexes by the original names
+    fields["root_device"] = {"aggregations": ["lastNotNull"], "operation": "aggregate"}
+    fields["last_event_at"] = {"aggregations": ["lastNotNull", "max"], "operation": "aggregate"}
+    fields["status_label"] = {"aggregations": ["last", "lastNotNull"], "operation": "aggregate"}  # second copy = "처리" button
+    names = {"incident_id": "사건 ID", "last_event_at (lastNotNull)": "날짜", "last_event_at (max)": "시각",
+             "status_label (last)": "상태", "status_label (lastNotNull)": "처리", "kind_label (last)": "종류",
+             "root_device (lastNotNull)": "루트 장비", "confidence (last)": "확신", "ai_cause (last)": "AI 원인 요약"}
+    order = ["incident_id", "last_event_at (lastNotNull)", "last_event_at (max)", "status_label (last)",
+             "status_label (lastNotNull)", "kind_label (last)", "root_device (lastNotNull)", "confidence (last)", "ai_cause (last)"]  # organize indexes by the original names
     return [{"id": "extractFields", "options": {"source": "Line", "format": "json", "replace": True, "keepTime": True}},
+            {"id": "convertFieldType", "options": {"conversions": [
+                {"targetField": "last_event_at", "destinationType": "time"}], "fields": {}}},
             {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "Time", "desc": False}]}},
             {"id": "groupBy", "options": {"fields": fields}},
-            {"id": "convertFieldType", "options": {"conversions": [
-                {"targetField": "last_event_at (last)", "destinationType": "time"},
-                {"targetField": "last_event_at (lastNotNull)", "destinationType": "time"}], "fields": {}}},
-            {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "last_event_at (last)", "desc": True}]}},
+            {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "last_event_at (max)", "desc": True}]}},
             {"id": "limit", "options": {"limitField": 10}},
             {"id": "formatTime", "options": {"timeField": "last_event_at (lastNotNull)", "outputFormat": "YYYY/MM/DD", "useTimezone": True}},
-            {"id": "formatTime", "options": {"timeField": "last_event_at (last)", "outputFormat": "HH:mm", "useTimezone": True}},
+            {"id": "formatTime", "options": {"timeField": "last_event_at (max)", "outputFormat": "HH:mm", "useTimezone": True}},
             {"id": "organize", "options": {"renameByName": names, "indexByName": {n: i for i, n in enumerate(order)}}}]
+
+
+# 2026-12-03: an incident whose only state lines in range have no time (merged) would show "Invalid date" after formatTime
+NO_DATE = ("mappings", [{"type": "value", "options": {"Invalid date": {"text": "-", "index": 0}}}])
 
 
 def overview(net: dict, syn: dict) -> dict:
@@ -802,9 +825,9 @@ def overview(net: dict, syn: dict) -> dict:
           [loki(f'{{{HIST}, record="state"}}', lines=5000)],
           "최근 7일에 상태가 기록된 사건. 날짜·시각은 마지막 이벤트(KST). 사건 ID를 누르면 사건 이력으로 간다.",
           no_value="-", time_from="7d", transformations=recent_incidents_transform(),
-          overrides=incident_link() + [
+          overrides=incident_link() + [close_button()] + [
               {"matcher": {"id": "byName", "options": n}, "properties": [{"id": "custom.width", "value": w}]}
-              for n, w in (("사건 ID", 175), ("날짜", 95), ("시각", 60), ("상태", 85), ("종류", 140), ("루트 장비", 90), ("확신", 58))] + [
+              for n, w in (("사건 ID", 175), ("날짜", 95), ("시각", 60), ("상태", 85), ("종류", 140), ("루트 장비", 90), ("확신", 58))] + [by_name("날짜", NO_DATE), by_name("시각", NO_DATE)] + [
               {"matcher": {"id": "byName", "options": "상태"}, "properties": [{"id": "mappings", "value": STATUS_COLORS},
                                                                             {"id": "custom.cellOptions", "value": {"type": "color-text"}}]},
               {"matcher": {"id": "byName", "options": "AI 원인 요약"}, "properties": [{"id": "custom.cellOptions", "value": {"type": "auto", "wrapText": True}}]}],
@@ -1086,22 +1109,27 @@ def incident_list_transform() -> list:
     """Newest state per incident, filtered by status / lifecycle, readable times (2026-11-26: organize by original names)."""
     fields = {"incident_id": {"aggregations": [], "operation": "groupby"}}
     fields.update({c: {"aggregations": ["last"], "operation": "aggregate"} for c in INCIDENT_LIST})
-    names = {"incident_id": "사건 ID", "status_label (last)": "상태", "kind_label (last)": "종류", "root_device (last)": "루트 장비",
+    # 2026-12-03: merged incidents' newest state line has these null ("Invalid date", "-"): keep the last known value
+    fields["root_device"] = {"aggregations": ["lastNotNull"], "operation": "aggregate"}
+    fields["last_event_at"] = {"aggregations": ["lastNotNull"], "operation": "aggregate"}
+    fields["status_label"] = {"aggregations": ["last", "lastNotNull"], "operation": "aggregate"}  # second copy = "처리" button
+    names = {"incident_id": "사건 ID", "status_label (last)": "상태", "status_label (lastNotNull)": "처리", "kind_label (last)": "종류", "root_device (lastNotNull)": "루트 장비",
              "targets_down (last)": "장애 대상", "targets_total (last)": "영향 대상 수", "first_at (last)": "최초 시각",
-             "last_event_at (last)": "최근 시각", "confidence (last)": "확신", "ai_cause (last)": "AI 원인 요약"}
-    order = ["incident_id", "status_label (last)", "kind_label (last)", "root_device (last)", "targets_down (last)", "targets_total (last)",
-             "first_at (last)", "last_event_at (last)", "confidence (last)", "ai_cause (last)"]
+             "last_event_at (lastNotNull)": "최근 시각", "confidence (last)": "확신", "ai_cause (last)": "AI 원인 요약"}
+    order = ["incident_id", "status_label (last)", "status_label (lastNotNull)", "kind_label (last)", "root_device (lastNotNull)", "targets_down (last)", "targets_total (last)",
+             "first_at (last)", "last_event_at (lastNotNull)", "confidence (last)", "ai_cause (last)"]
     return [{"id": "extractFields", "options": {"source": "Line", "format": "json", "replace": True, "keepTime": True}},
+            {"id": "convertFieldType", "options": {"conversions": [{"targetField": "last_event_at", "destinationType": "time"}],
+                                                   "fields": {}}},
             {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "Time", "desc": False}]}},
             {"id": "groupBy", "options": {"fields": fields}},
             {"id": "filterByValue", "options": {"type": "include", "match": "all", "filters": [
                 {"fieldName": "status_label (last)", "config": {"id": "regex", "options": {"value": "^(${status})$"}}},
                 {"fieldName": "lifecycle_label (last)", "config": {"id": "regex", "options": {"value": "^(${lifecycle})$"}}}]}},
-            {"id": "convertFieldType", "options": {"conversions": [{"targetField": "first_at (last)", "destinationType": "time"},
-                                                                   {"targetField": "last_event_at (last)", "destinationType": "time"}], "fields": {}}},
-            {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "last_event_at (last)", "desc": True}]}},
+            {"id": "convertFieldType", "options": {"conversions": [{"targetField": "first_at (last)", "destinationType": "time"}], "fields": {}}},
+            {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "last_event_at (lastNotNull)", "desc": True}]}},
             {"id": "formatTime", "options": {"timeField": "first_at (last)", "outputFormat": "MM/DD HH:mm", "useTimezone": True}},
-            {"id": "formatTime", "options": {"timeField": "last_event_at (last)", "outputFormat": "MM/DD HH:mm", "useTimezone": True}},
+            {"id": "formatTime", "options": {"timeField": "last_event_at (lastNotNull)", "outputFormat": "MM/DD HH:mm", "useTimezone": True}},
             {"id": "organize", "options": {"excludeByName": {"lifecycle_label (last)": True}, "renameByName": names,
                                            "indexByName": {n: i for i, n in enumerate(order)}}}]
 
@@ -1115,6 +1143,47 @@ SUMMARY_FIELDS = (("incident_id", "사건 ID"), ("kind_label", "종류"),  # tra
 
 STATE_OTHER_KEYS = ("record", "environment", "kind", "status", "lifecycle", "successor_id", "first_log_device", "ai_status",
                     "ai_basis", "analysis_version", "Time", "Line", "labels", "id", "tsNs", "detected_level")
+
+
+ANSIBLE_ROWS = (  # (collect.yaml kind, 장애, 자동 조치) — 2026-12-03, shown as "Ansible 장애별 대응표" in NMS 5
+    ("port_err_disabled", "포트 err-disable", "**BPDU Guard + 사용자 포트만 자동 복구**: 30초 대기 → shutdown / no shutdown → 30초 확인 → 판정. 다른 원인은 진단만"),
+    ("l2_loop", "L2 루프 (BPDU Guard 2포트 이상, MAC flap)", "자동 조치 없음 → 원인 제거 후 **Grafana 승인 복구**(점검 → 승인)"),
+    ("interface_link_failure", "링크 장애", "진단만"),
+    ("port_channel_down", "Port-channel 장애", "진단만"),
+    ("vpc_peer_link_down", "vPC peer-link · keep-alive", "진단만"),
+    ("hsrp_role_change", "HSRP 역할 변경", "진단만"),
+    ("mac_flapping", "MAC flapping 사건", "진단만"),
+    ("device_restart", "장비 재부팅", "진단만"),
+    ("cpu_high", "CPU · 메모리 과다", "진단만"),
+    ("asa_failover", "ASA Failover", "진단만"),
+)
+
+
+def ansible_matrix(path: Path = ROOT / "config/collect.yaml") -> str:
+    """Markdown table of what Ansible runs per incident kind, read from config/collect.yaml (no copy to drift)."""
+    import yaml
+    config = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    table = config.get("commands") or {}
+    common, kinds = table.get("common") or {}, table.get("kinds") or {}
+    logins = ", ".join(["NX-OS(SSH)" if "nxos" in (config.get("only_os") or []) else ""] + [f"{d}(telnet)" for d in config.get("telnet_devices") or []]).strip(", ")
+
+    def cell(kind):
+        parts = []
+        for os_name, label in (("nxos", "NX-OS"), ("ios", "IOS"), ("asa", "ASA")):
+            cmds = (kinds.get(kind) or {}).get(os_name)
+            if cmds:
+                parts.append(f"**{label}** " + " · ".join(f"`{c}`" for c in cmds))
+        return "<br>".join(parts) or "공통 명령만"
+
+    lines = ["모든 진단은 **읽기 전용 show 명령만** 쓴다(running-config·startup-config·tech-support는 코드에서 거부). "
+             f"공통: NX-OS {' · '.join(f'`{c}`' for c in common.get('nxos') or [])}, IOS {' · '.join(f'`{c}`' for c in common.get('ios') or [])}. "
+             f"`<if>` = 사건 포트, `<po>` = 사건의 Port-channel. 접속 가능: {logins or '없음'} (그 밖의 장비는 no_login으로 기록, 계정을 만들지 않음). "
+             f"빈도: 같은 장비·유형·포트 5분 1번, 일반 장애 장비당 30분 1번, MAC flap 장비+VLAN 10분 1번, 하루 {config.get('daily_max_devices', 200)}회(err-disable·루프 제외). "
+             "자동 복구 정책: config/remediation.yaml(같은 포트 30분 1번·하루 3번, 5분 안 3포트 이상이면 중단, 최근 10분 관리자 설정 변경이면 건너뜀, 정지 스위치).",
+             "", "| 장애 | Ansible 진단 명령 (추가분) | 자동 조치 |", "| --- | --- | --- |"]
+    for kind, name, action in ANSIBLE_ROWS:
+        lines.append(f"| {name} | {cell(kind)} | {action} |")
+    return "\n".join(lines)
 
 
 def ai_readable() -> str:
@@ -1166,11 +1235,11 @@ def incidents() -> dict:
           "보존 기간 14일 전체(대시보드 시간 범위와 상관없음), 최근 로그가 늦은 사건이 위. 사건 ID를 누르면 아래가 그 사건으로 바뀐다. "
           "확신·AI 원인은 AI 분석이 끝난 사건만 채워진다.",
           no_value="-", time_from="14d", transformations=incident_list_transform(),
-          overrides=incident_link() + [by_name("상태", ("mappings", STATUS_COLORS), ("custom.cellOptions", {"type": "color-text"}), ("custom.width", 80)),
+          overrides=incident_link() + [close_button(), by_name("상태", ("mappings", STATUS_COLORS), ("custom.cellOptions", {"type": "color-text"}), ("custom.width", 80)),
                                        by_name("사건 ID", ("custom.width", 175)), by_name("종류", ("custom.width", 130)),
                                        by_name("루트 장비", ("custom.width", 85)), by_name("장애 대상", ("custom.width", 75)),
                                        by_name("영향 대상 수", ("custom.width", 90)), by_name("최초 시각", ("custom.width", 100)),
-                                       by_name("최근 시각", ("custom.width", 100)), by_name("확신", ("custom.width", 55))],
+                                       by_name("최근 시각", ("custom.width", 100), NO_DATE), by_name("확신", ("custom.width", 55))],
           options={"cellHeight": "sm", "showHeader": True}, newline=True)
     sel = f'{{{HIST}, incident_id="$incident_id"'
     b.row("선택한 사건: $incident_id")
@@ -1221,6 +1290,39 @@ def incidents() -> dict:
           no_value="AI 결과 없음(분석 전·실패·한도 초과·묶음 대표가 아님)", time_from="14d",
           options={"showTime": True, "showLabels": False, "wrapLogMessage": True, "sortOrder": "Descending", "enableLogDetails": False,
                    "dedupStrategy": "none"}, newline=True)
+    # 2026-12-03: the show commands Ansible ran for this incident and their output (incident_summary record=collected).
+    # Loki sets detected_level=error when the output contains "input error" etc.; these are command outputs, not errors.
+    # dedup exact: Loki keeps an identical line pushed twice (same time, same text) as two lines; show it once.
+    b.add("logs", "Ansible 진단 — 실행한 명령과 출력", 24, 20, 0,
+          [loki(sel + ', record="collected"} | json | label_format detected_level="unknown" | line_format `▶ {{.device}}# {{.command}}   (수집 {{.collected_kst}})\n{{.output}}`', lines=200)],
+          "사건이 생긴 뒤 서버가 Ansible로 장비에 접속해 실행한 읽기 전용 show 명령과 그 출력(AI 분석에 들어간 자료와 같음). "
+          "출력 시각은 수집 시각이며 장애 순간이 아니다. running-config는 실행하지 않는다. 비밀값은 수집할 때 가린다. 장애별 명령은 아래 'Ansible 장애별 대응표'.",
+          no_value="Ansible 수집 없음(접속 수단 없는 장비·수집 대상 아님·수집 전)", time_from="14d",
+          options={"showTime": False, "showLabels": False, "wrapLogMessage": True, "sortOrder": "Descending", "enableLogDetails": False,
+                   "dedupStrategy": "exact"}, newline=True)
+    # 2026-12-02: Ansible automation history (scripts/detector.py pushes source_kind=automation straight to Loki, no Alloy change)
+    b.row("자동화 이력 (Ansible 진단·자동 복구)")
+    b.add("table", "자동화 작업 (최근이 위)", 24, 8, 0,
+          [loki('{source_kind="automation", environment="$environment", phase="end"}', lines=500)],
+          "감지기(scripts/detector.py)가 실행한 진단·루프 추적·포트 복구의 끝 기록. status: recovered 자동 복구 완료, reblocked 다시 차단(현장 확인 필요), "
+          "ok 진단 완료, not_errdisabled 이미 풀림, no_login 접속 수단 없음, daily_cap 하루 상한, failed·timeout 실패. 결과 원문은 서버 data/remediation, data/evidence/diag.",
+          no_value="자동화 기록 없음", time_from="7d",
+          transformations=[{"id": "extractFields", "options": {"source": "Line", "format": "json", "replace": True, "keepTime": False}},
+                           {"id": "organize", "options": {"includeByName": {k: True for k in ("ts", "device", "job", "event_type", "intf", "ports", "status", "mode", "approved_by", "duration_sec", "event_id")},
+                                                          "indexByName": {k: i for i, k in enumerate(("ts", "device", "job", "event_type", "intf", "ports", "status", "mode", "approved_by", "duration_sec", "event_id"))},
+                                                          "renameByName": {"ts": "시각", "device": "장비", "job": "작업", "event_type": "장애 유형", "intf": "포트",
+                                                                           "ports": "함께 막힌 포트", "status": "결과", "mode": "방식", "approved_by": "승인자",
+                                                                           "duration_sec": "걸린 시간(초)", "event_id": "작업 ID"}}},
+                           {"id": "sortBy", "options": {"sort": [{"field": "시각", "desc": True}]}}],
+          overrides=[by_name("결과", ("mappings", [{"type": "value", "options": {
+              "recovered": {"text": "복구 완료", "color": "green", "index": 0}, "reblocked": {"text": "현장 확인 필요", "color": "red", "index": 1},
+              "failed": {"text": "실패", "color": "red", "index": 2}, "timeout": {"text": "시간 초과", "color": "red", "index": 3},
+              "ok": {"text": "진단 완료", "color": "blue", "index": 4}, "dry_run": {"text": "점검만(변경 없음)", "color": "blue", "index": 5},
+              "not_errdisabled": {"text": "이미 정상", "color": "green", "index": 6}}}]), ("custom.cellOptions", {"type": "color-text"})),
+                     by_name("방식", ("mappings", [{"type": "value", "options": {
+              "auto": {"text": "자동", "index": 0}, "manual": {"text": "관리자 승인", "color": "orange", "index": 1}}}]))],
+          options={"cellHeight": "sm", "showHeader": True}, newline=True)
+    b.text("Ansible 장애별 대응표 (config/collect.yaml에서 자동 생성)", ansible_matrix(), 24, 14, 0, newline=True)
     fold = b.row("원본 기록 (관리용, 눌러서 펼침)", collapsed=True)
     b.add("table", "상태 변화 기록 (원본 필드)", 24, 7, 0, [loki(sel + ', record="state"}', lines=200)],
           "사건 이력에 기록된 상태 줄 그대로. 기록 시각 = 판단이 바뀐 시각.", no_value="-", time_from="14d",
@@ -1234,6 +1336,128 @@ def incidents() -> dict:
           "저장된 AI 분석 결과 JSON 전체.", no_value="AI 결과 없음", time_from="14d",
           options={"showTime": True, "wrapLogMessage": True, "prettifyLogMessage": True, "sortOrder": "Descending"}, newline=True)
     b.fold(fold)
+    return b.json()
+
+
+ANSIBLE_JOB_NAMES = [{"type": "value", "options": {"diagnose": {"text": "진단", "index": 0}, "loop": {"text": "루프 추적", "index": 1},
+                                                    "recover": {"text": "포트 복구", "index": 2}}}]
+ANSIBLE_RESULT = [{"type": "value", "options": {
+    "ok": {"text": "진단 완료", "color": "blue", "index": 0}, "partial": {"text": "일부 수집", "color": "orange", "index": 1},
+    "recovered": {"text": "복구 완료", "color": "green", "index": 2}, "reblocked": {"text": "다시 차단(현장 확인)", "color": "red", "index": 3},
+    "failed": {"text": "실패", "color": "red", "index": 4}, "unreachable": {"text": "접속 불가", "color": "red", "index": 5},
+    "timeout": {"text": "시간 초과", "color": "red", "index": 6}, "dry_run": {"text": "점검만(변경 없음)", "color": "text", "index": 7},
+    "not_errdisabled": {"text": "이미 정상", "color": "text", "index": 8}, "rejected": {"text": "거절", "color": "text", "index": 9},
+    "no_login": {"text": "로그인 정보 없음", "color": "red", "index": 10}, "daily_cap": {"text": "하루 상한", "color": "orange", "index": 11}}}]
+ANSIBLE_LINK = [{"type": "value", "options": {"trigger": {"text": "원인 로그 일치", "index": 0},
+                                               "remediation": {"text": "포트 차단 사건 연결", "index": 1}}}]
+
+
+def ansible_select_link(field_title: str = "사건 ID") -> dict:
+    return {"matcher": {"id": "byName", "options": field_title},
+            "properties": [{"id": "links", "value": [
+                {"title": "이 사건의 Ansible 작업 보기", "url": "/d/nms-ansible/?var-environment=${environment}&var-incident_id=${__value.raw}&${__url_time_range}"},
+                {"title": "사건 이력(NMS 5)에서 보기", "url": "/d/nms-incidents/?var-environment=${environment}&var-incident_id=${__value.raw}&${__url_time_range}"}]}]}
+
+
+def ansible() -> dict:
+    """NMS 6 (2026-12-03, user request): what Ansible did for one incident, matched exactly.
+
+    Two kinds of Ansible work: (1) the detector's diagnosis / loop trace / port recovery, linked to an incident only when
+    a log line that started the job is in the incident's evidence (trigger_event_ids = builder event ids) or the
+    port-block view names the job; (2) the evidence collection, stored per incident id from the start."""
+    b = Board("nms-ansible", "NMS 6. Ansible 작업",
+              "사건 ID를 고르면 그 사건에서 Ansible이 한 일(감지기 진단·루프 추적·포트 복구, 사건 증거 수집)을 시간순으로 본다. "
+              "작업과 사건은 '원인 로그 event_id 일치' 또는 '포트 차단 사건 연결'일 때만 묶는다(시간만으로 묶지 않음).",
+              time_from="now-7d")
+    b.var(environment_var())
+    query = f'label_values({{{HIST}, record=~"ansible_job|collected"}}, incident_id)'
+    b.var({"type": "query", "name": "incident_id", "label": "사건 ID", "datasource": LOKI, "query": query, "definition": query,
+           "refresh": 2, "sort": 0, "multi": False, "includeAll": False})
+    jobs_cols = {"incident_id": "사건 ID", "started_kst": "시작(KST)", "device": "장비", "job": "작업", "event_type": "장애 유형",
+                 "intf": "포트", "status": "결과", "duration_sec": "걸린 시간(초)", "mode": "방식", "approved_by": "승인자",
+                 "link": "사건 연결", "job_id": "작업 ID"}
+    b.add("table", "사건별 감지기 Ansible 작업 (진단·루프 추적·포트 복구)", 24, 8, 0,
+          [loki(f'{{{HIST}, record="ansible_job"}}', lines=2000)],
+          "감지기(scripts/detector.py)가 장애 로그를 보고 Ansible로 실행한 작업. 2026-12-03 이후 작업부터 원인 로그 event_id가 기록되어 "
+          "사건에 정확히 연결된다(그 전 작업은 포트 차단 사건으로 연결된 복구만). 사건 ID를 누르면 아래가 그 사건으로 바뀐다.",
+          no_value="아직 사건에 연결된 감지기 작업 없음", time_from="14d",
+          transformations=[{"id": "merge", "options": {}},  # one table even when the result comes in several frames
+                           {"id": "extractFields", "options": {"source": "Line", "format": "json", "replace": True, "keepTime": False}},
+                           {"id": "organize", "options": {"includeByName": {k: True for k in jobs_cols}, "renameByName": jobs_cols,
+                                                          "indexByName": {k: i for i, k in enumerate(jobs_cols)}}},
+                           {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "시작(KST)", "desc": True}]}}],
+          overrides=[ansible_select_link(), by_name("작업", ("mappings", ANSIBLE_JOB_NAMES)),
+                     by_name("결과", ("mappings", ANSIBLE_RESULT), ("custom.cellOptions", {"type": "color-text"})),
+                     by_name("사건 연결", ("mappings", ANSIBLE_LINK)), by_name("방식", ("mappings", [{"type": "value", "options": {
+                         "auto": {"text": "자동", "index": 0}, "manual": {"text": "관리자 승인", "index": 1}}}])),
+                     by_name("사건 ID", ("custom.width", 175))],
+          options={"cellHeight": "sm", "showHeader": True}, newline=True)
+    collect_cols = {"incident_id": "사건 ID", "collected_kst (lastNotNull)": "수집(KST)", "device (lastNotNull)": "장비",
+                    "command (count)": "실행한 명령 수", "status (lastNotNull)": "수집 결과"}
+    b.add("table", "사건별 증거 수집 (사건이 생긴 뒤 Ansible show 명령, 사건 ID로 저장)", 24, 8, 0,
+          [loki(f'{{{HIST}, record="collected"}}', lines=5000)],
+          "Incident Builder가 사건을 만든 뒤 수집기(scripts/evidence_collect.py)가 장비에 접속해 실행한 읽기 전용 show 명령. "
+          "처음부터 사건 ID로 저장되므로 지난 사건도 정확하다. 사건 ID를 누르면 아래가 그 사건으로 바뀐다.",
+          no_value="증거 수집 기록 없음", time_from="14d",
+          transformations=[{"id": "merge", "options": {}},  # one table even when the result comes in several frames
+                           {"id": "extractFields", "options": {"source": "Line", "format": "json", "replace": True, "keepTime": False}},
+                           {"id": "groupBy", "options": {"fields": {"incident_id": {"aggregations": [], "operation": "groupby"},
+                                                                    "collected_kst": {"aggregations": ["lastNotNull"], "operation": "aggregate"},
+                                                                    "device": {"aggregations": ["lastNotNull"], "operation": "aggregate"},
+                                                                    "command": {"aggregations": ["count"], "operation": "aggregate"},
+                                                                    "status": {"aggregations": ["lastNotNull"], "operation": "aggregate"}}}},
+                           {"id": "organize", "options": {"renameByName": collect_cols, "indexByName": {k: i for i, k in enumerate(collect_cols)}}},
+                           {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "수집(KST)", "desc": True}]}}],
+          overrides=[ansible_select_link(), by_name("수집 결과", ("mappings", ANSIBLE_RESULT), ("custom.cellOptions", {"type": "color-text"})),
+                     by_name("사건 ID", ("custom.width", 175))],
+          options={"cellHeight": "sm", "showHeader": True}, newline=True)
+    sel = f'{{{HIST}, incident_id="$incident_id"'
+    b.row("선택한 사건: $incident_id")
+    b.add("logs", "사건 정보", 24, 4, 0,
+          [loki(sel + ', record="state"} | json | line_format `{{.kind_label}} · {{.status_label}} · 루트 장비 {{.root_device}}'
+                '{{ if .ai_cause }} · AI 원인: {{.ai_cause}}{{ end }}` | label_format detected_level="unknown"', lines=1)],
+          "선택한 사건의 최신 상태 기록 1줄(시각 = 기록 시각).", no_value="위 표에서 사건 ID를 누르세요", time_from="14d",
+          options={"showTime": True, "showLabels": False, "wrapLogMessage": True, "sortOrder": "Descending", "enableLogDetails": False,
+                   "dedupStrategy": "none"}, newline=True)
+    first_logs = (sel + ', record="evidence"} | json | label_format detected_level="unknown" | line_format '
+                  '`① 장애 로그   {{.device}}  {{ regexReplaceAll "^.*(%[A-Z][A-Z0-9_]*-[0-7]-)" .raw "${1}" }}`')
+    flow = (sel + ', record=~"ansible_job|collected|ai"} | json | label_format detected_level="unknown" | line_format `'
+            # the stream label job="nms" hides the JSON field "job": json puts it in job_extracted
+            '{{ if eq .record "ansible_job" }}② 감지기 Ansible '
+            '{{ if eq .job_extracted "diagnose" }}진단{{ else if eq .job_extracted "loop" }}루프 추적{{ else if eq .job_extracted "recover" }}포트 복구{{ else }}{{.job_extracted}}{{ end }}'
+            ' 시작 → {{ if eq .status "ok" }}진단 완료{{ else if eq .status "partial" }}일부 수집{{ else if eq .status "recovered" }}복구 완료'
+            '{{ else if eq .status "reblocked" }}다시 차단(현장 확인){{ else if eq .status "no_login" }}로그인 정보 없음{{ else }}{{.status}}{{ end }}'
+            '{{ if .duration_sec }} ({{.duration_sec}}초){{ end }}'
+            '   장비 {{.device}}{{ if .intf }} {{.intf}}{{ end }} · 작업 {{.job_id}} · '
+            '{{ if eq .link "trigger" }}원인 로그 일치{{ else }}포트 차단 사건 연결{{ end }}'
+            '{{ else if eq .record "collected" }}③ 증거 수집  {{.device}}# {{.command}}'
+            '{{ else }}④ AI 분석 완료 (모델 {{.model}}){{ end }}`')
+    first = loki(first_logs, "B", lines=5)
+    first["direction"] = "forward"   # the first 5 log lines of the incident (what started it), not the newest
+    b.add("logs", "Ansible 흐름 — ① 처음 장애 로그 5줄 → ② 감지기 작업 → ③ 증거 수집 → ④ AI (최신이 위)", 24, 14, 0,
+          [loki(flow, "A", lines=400), first],
+          "① 사건의 처음 장애 로그 5줄(서버 수신 시각, 전체는 NMS 5 타임라인) ② 감지기 Ansible 작업 시작 시각과 결과·걸린 시간 "
+          "③ 증거 수집 명령(수집 시각) ④ AI 분석 완료 시각. 감지기 작업은 원인 로그 event_id가 이 사건 근거와 같을 때만 나온다.",
+          no_value="이 사건의 기록 없음", time_from="14d",
+          options={"showTime": True, "showLabels": False, "wrapLogMessage": True, "sortOrder": "Descending", "enableLogDetails": True,
+                   "dedupStrategy": "exact"}, newline=True)
+    b.add("logs", "감지기 Ansible — 실행한 명령과 출력", 12, 20, 0,
+          [loki(sel + ', record="ansible_output"} | json | label_format detected_level="unknown" | line_format '
+                '`▶ [{{.job_id}}] {{.device}}# {{.command}}   (수집 {{.collected_kst}})\n{{.output}}`', lines=300)],
+          "감지기 작업(진단·루프 추적·복구 전 증거)이 장비에서 실행한 show 명령과 출력. 비밀값은 수집할 때 가린다.",
+          no_value="이 사건에 연결된 감지기 작업 없음(2026-12-03 이전 작업이거나 작업 없음)", time_from="14d",
+          options={"showTime": False, "showLabels": False, "wrapLogMessage": True, "sortOrder": "Descending", "enableLogDetails": False,
+                   "dedupStrategy": "exact"})
+    b.add("logs", "사건 증거 수집 — 실행한 명령과 출력", 12, 20, 12,
+          [loki(sel + ', record="collected"} | json | label_format detected_level="unknown" | line_format '
+                '`▶ {{.device}}# {{.command}}   (수집 {{.collected_kst}})\n{{.output}}`', lines=200)],
+          "사건이 생긴 뒤 수집기가 실행한 읽기 전용 show 명령과 출력(AI 분석에 들어간 자료와 같음). running-config는 실행하지 않는다.",
+          no_value="Ansible 수집 없음(접속 수단 없는 장비·수집 대상 아님·수집 전)", time_from="14d",
+          options={"showTime": False, "showLabels": False, "wrapLogMessage": True, "sortOrder": "Descending", "enableLogDetails": False,
+                   "dedupStrategy": "exact"}, newline=True)
+    row = b.row("Ansible 장애별 대응표 (config/collect.yaml)", collapsed=True)
+    b.text("장애 종류별로 Ansible이 실행하는 명령", ansible_matrix(), 24, 14, 0, newline=True)
+    b.fold(row)
     return b.json()
 
 
@@ -1253,7 +1477,7 @@ def generate(inventory: Path, synthetic: Path, topology: Path) -> dict:
     ASA_DEVICES = "|".join(asa) or "none"
     return {"nms-overview.json": overview(net, syn), "nms-device.json": device_detail(net, syn),
             "nms-logs.json": logs_diag(net, syn), "nms-traffic.json": traffic(net, syn, members),
-            "nms-incidents.json": incidents()}
+            "nms-incidents.json": incidents(), "nms-ansible.json": ansible()}
 
 
 def render(board: dict) -> str:
