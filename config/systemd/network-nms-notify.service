@@ -1,0 +1,16 @@
+[Unit]
+Description=Network NMS Discord notifications
+After=network-nms-incident.service
+
+[Service]
+Type=oneshot
+# Started by network-nms-incident.service (ExecStartPost, --no-block). 2026-11-19: real sending (--send),
+# approved by the user after a dry-run install. Without --send the worker only writes data/notify/dry-run.jsonl.
+# The webhook URL is read from /root/Network_NMS/.env (DISCORD_WEBHOOK) and never logged. Production inventory
+# only: synthetic incidents are refused on production paths and never use --allow-synthetic-send here.
+ExecStart=/usr/bin/python3 /root/Network_NMS/scripts/notify_discord.py --send
+LogLevelMax=notice
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/root/Network_NMS/data/incidents /root/Network_NMS/data/notify

@@ -1,0 +1,15 @@
+source_ip,device,environment,source_kind,notes,os,eem_mode,role,diag_format
+192.0.2.13,WAN1,synthetic,network,SYNTHETIC documentation IP (RFC 5737),ios,full,wan,v1
+192.0.2.14,WAN2,synthetic,network,SYNTHETIC documentation IP (RFC 5737),ios,full,wan,v1
+192.0.2.11,ASAv11,synthetic,network,SYNTHETIC documentation IP (RFC 5737); Failover Active,asa,none,firewall,
+192.0.2.12,ASAv12,synthetic,network,SYNTHETIC documentation IP (RFC 5737); Failover Standby,asa,none,firewall,
+192.0.2.1,CC1,synthetic,network,SYNTHETIC documentation IP (RFC 5737); vPC domain 10,nxos,marker,core,v1_compact
+192.0.2.2,CC2,synthetic,network,SYNTHETIC documentation IP (RFC 5737); vPC domain 10,nxos,marker,core,v1_compact
+192.0.2.21,1F1,synthetic,network,SYNTHETIC documentation IP (RFC 5737),ios,full,access,v1
+192.0.2.22,1F2,synthetic,network,SYNTHETIC documentation IP (RFC 5737),ios,full,access,v1
+192.0.2.23,2F1,synthetic,network,SYNTHETIC documentation IP (RFC 5737),ios,full,access,v1
+192.0.2.24,2F2,synthetic,network,SYNTHETIC documentation IP (RFC 5737),ios,full,access,v1
+192.0.2.25,3F1,synthetic,network,SYNTHETIC documentation IP (RFC 5737),ios,full,access,v1
+192.0.2.26,3F2,synthetic,network,SYNTHETIC documentation IP (RFC 5737),ios,full,access,v1
+192.0.2.31,SRV1,synthetic,network,SYNTHETIC documentation IP (RFC 5737); vPC domain 20,nxos,marker,server-sw,v1_compact
+192.0.2.32,SRV2,synthetic,network,SYNTHETIC documentation IP (RFC 5737); vPC domain 20,nxos,marker,server-sw,v1_compact

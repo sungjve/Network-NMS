@@ -1,0 +1,9 @@
+[Unit]
+Description=Hourly size check for unexpected-514.log (Network_NMS)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,6 @@
+device,port,peer,note
+CC1,E1/20,9800CL Gi2,WLC; not in topology-links (WLC is not an NMS target). VRF record problem #9 (L2 bypass via WLC)
+CC2,E1/20,9800CL Gi3,WLC; PNET diagram 2026-11-26
+SRV1,E1/6,vDS (ESXi / DHCP server),VRF record problems #6/#7: HSRP MAC learned on E1/6; PNET diagram 2026-11-26
+SRV2,E1/6,vDS (ESXi),planned (assumed same as SRV1); not cabled yet (user 2026-11-26)
+SRV2,E1/7,vDS (ESXi),planned (assumed same as SRV1); not cabled yet (user 2026-11-26)

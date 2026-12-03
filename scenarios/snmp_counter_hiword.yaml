@@ -1,0 +1,16 @@
+name: snmp_counter_hiword
+description: PNET n9k-1(NX-OS 가상)처럼 CC1 옥텟 카운터가 상위 32비트로만 늘어나는 경우. 상태 근거는 쓰고, bps·트래픽 변화는 counter_suspect로 내지 않아야 한다. 정상 카운터인 CC2 쪽은 영향이 없어야 한다.
+options:
+  snmp:
+    enabled: true
+    poll_phase_sec: {CC1: 10, CC2: 10}
+    counter_hiword: [CC1]
+events:
+  - {at: 0, port_down: {device: CC1, port: E1/4}}
+  - {at: 0, port_down: {device: CC2, port: E1/4}}
+expect:
+  incidents: 1
+  kinds_statuses: [[redundancy_degraded, open]]
+  snmp:
+    - {device: CC1, if: E1/4, role: target, syslog_vs_snmp: consistent, counter_suspect: true, counter_invalid: false, bps.in_before: null, traffic_change: null}
+    - {device: CC2, if: E1/4, role: target, syslog_vs_snmp: consistent, counter_suspect: false, traffic_change: stopped}

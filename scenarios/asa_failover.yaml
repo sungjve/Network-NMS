@@ -1,0 +1,10 @@
+name: asa_failover
+description: ASAv11 장애 후 ASAv12가 Active로 전환. 이웃 링크 Down(WAN1·WAN2 IOS, ASAv12 Failover/State 링크, CC1·CC2)은 ASAv11 장비 후보로 묶이고, Failover 로그는 별도 사건이다(ASA 형식은 unverified_format).
+events:
+  - {at: 0, device_down: {device: ASAv11}}
+  - {at: 2, failover: {device: ASAv12, to: active}}
+expect:
+  incidents: 2
+  kinds_statuses: [[device_failure_candidate, open], [asa_failover, open]]
+  device_failure_candidates:
+    - {device: ASAv11, links_down: 6, links_total: 6}

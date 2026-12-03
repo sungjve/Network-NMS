@@ -1,0 +1,9 @@
+# Discord notification worker settings (scripts/notify_discord.py). No secrets here: the webhook URL is read
+# only from DISCORD_WEBHOOK (.env).
+# Grafana base URL for the incident link (README: Grafana 3000 is published on GRAFANA_BIND_IP). Empty = no link.
+grafana_url: "http://192.168.0.8:3000"
+loki_datasource_uid: network-loki   # config/grafana/provisioning/datasources/loki.yaml
+incident_dashboard_uid: nms-incidents  # 사건 이력 dashboard (config/grafana/provisioning/dashboards); empty = Explore link
+max_per_run: 5                      # messages per run (the worker runs after every 5-second builder run)
+username: Network_NMS
+timeout_sec: 5

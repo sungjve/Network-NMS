@@ -1,0 +1,14 @@
+apiVersion: 1
+datasources:
+  - name: InfluxDB
+    uid: network-influxdb
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    jsonData:
+      version: Flux
+      organization: network-nms
+      defaultBucket: network-snmp
+      tlsSkipVerify: false
+    secureJsonData:
+      token: $INFLUX_TOKEN

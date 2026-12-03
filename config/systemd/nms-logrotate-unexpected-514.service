@@ -1,0 +1,6 @@
+[Unit]
+Description=Rotate /var/log/remote/unexpected-514.log (Network_NMS, size limit)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/logrotate --state /var/lib/logrotate/nms-unexpected-514.status /etc/nms/logrotate-unexpected-514.conf

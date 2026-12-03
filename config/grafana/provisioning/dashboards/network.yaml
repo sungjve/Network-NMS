@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: Network NMS
+    orgId: 1
+    type: file
+    folder: Network NMS
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards

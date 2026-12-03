@@ -1,0 +1,1131 @@
+{
+  "uid": "nms-overview",
+  "title": "NMS 1. 전체 현황",
+  "description": "토폴로지(장비 SNMP 응답·링크 포트 상태), 온라인 장비, 최근 주요 로그, 열린 사건, 역할별 로그. 숫자·막대를 누르면 해당 목록 화면으로 간다.",
+  "tags": [
+    "nms"
+  ],
+  "timezone": "Asia/Seoul",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "nms"
+      ],
+      "asDropdown": true,
+      "title": "NMS 대시보드",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "environment",
+        "label": "환경",
+        "query": "network,synthetic",
+        "current": {
+          "selected": true,
+          "text": "network",
+          "value": "network"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "network",
+            "value": "network"
+          },
+          {
+            "selected": false,
+            "text": "synthetic",
+            "value": "synthetic"
+          }
+        ],
+        "description": "network: 실제 장비(Loki source_kind=network, InfluxDB network-snmp). synthetic: 합성 시나리오(source_kind=synthetic, nms_synthetic)."
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "네트워크 지도",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "장비 수 (응답 / 전체)",
+      "description": "역할별로 최근 2분 안에 SNMP에 응답한 장비 수 / inventory 장비 수.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "SNMP 데이터 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "응답 / 전체"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "import \"array\"\nimport \"join\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\ninv = array.from(rows: [{device: \"WAN1\", role: \"WAN\", rank: 1}, {device: \"WAN2\", role: \"WAN\", rank: 1}, {device: \"ASAv11\", role: \"Firewall\", rank: 2}, {device: \"ASAv12\", role: \"Firewall\", rank: 2}, {device: \"CC1\", role: \"Core\", rank: 3}, {device: \"CC2\", role: \"Core\", rank: 3}, {device: \"1F1\", role: \"Access\", rank: 4}, {device: \"1F2\", role: \"Access\", rank: 4}, {device: \"2F1\", role: \"Access\", rank: 4}, {device: \"2F2\", role: \"Access\", rank: 4}, {device: \"3F1\", role: \"Access\", rank: 4}, {device: \"3F2\", role: \"Access\", rank: 4}, {device: \"SRV1\", role: \"Server SW\", rank: 4}, {device: \"SRV2\", role: \"Server SW\", rank: 4}])\npolled = from(bucket: bucket)\n  |> range(start: -15m)\n  |> filter(fn: (r) => r._measurement == \"snmp_system\" and r._field == \"sysUpTime\")\n  |> group(columns: [\"device\"])\n  |> last()\n  |> group()\n  |> map(fn: (r) => ({device: r.device, age: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\npolledAny = union(tables: [polled, array.from(rows: [{device: \"\", age: -1.0}])])\njoin.left(left: inv, right: polledAny, on: (l, r) => l.device == r.device,\n  as: (l, r) => ({role: l.role, rank: l.rank, up: if exists r.age and r.age >= 0.0 and r.age <= 120.0 then 1 else 0}))\n  |> group(columns: [\"role\", \"rank\"])\n  |> reduce(identity: {up: 0, total: 0}, fn: (r, accumulator) => ({up: accumulator.up + r.up, total: accumulator.total + 1}))\n  |> map(fn: (r) => ({r with _value: string(v: r.up) + \" / \" + string(v: r.total), down: r.total - r.up}))\n  |> group()\n  |> sort(columns: [\"rank\"])\n  |> keep(columns: [\"role\", \"_value\", \"down\"])\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "down": true
+            },
+            "renameByName": {
+              "role": "역할",
+              "_value": "응답 / 전체"
+            },
+            "indexByName": {
+              "역할": 0,
+              "응답 / 전체": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "nodeGraph",
+      "title": "토폴로지",
+      "description": "PNET 그림과 같은 배치(위 ISP → WAN → ASA → 코어, 아래 왼쪽 access·오른쪽 서버 스위치, fixedx/fixedy 고정 좌표). 장비 고리: 초록 = 2분 안에 SNMP 응답, 빨강 = 무응답, 회색 = 데이터 없음(ISP는 수집 안 함). 선: 양쪽 포트 ifOperStatus가 모두 up이면 초록, 하나라도 down이면 빨강, 없으면 회색. 선을 누르면 어떤 포트끼리의 링크인지(포트), 장비를 누르면 NMS 2 링크. Ctrl+휠로 확대·축소, 끌어서 이동. 연결은 config/topology-links.csv.",
+      "gridPos": {
+        "h": 24,
+        "w": 18,
+        "x": 6,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "토폴로지 데이터 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "장비 상세 (NMS 2)",
+                    "url": "/d/nms-device/?${__url_time_range}&var-environment=${environment}&var-device=${__value.raw}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "nodes": {
+          "arcs": [
+            {
+              "field": "arc__응답",
+              "color": "green"
+            },
+            {
+              "field": "arc__무응답",
+              "color": "red"
+            },
+            {
+              "field": "arc__데이터없음",
+              "color": "#8e8e8e"
+            }
+          ]
+        },
+        "edges": {},
+        "layoutAlgorithm": "layered",
+        "zoomMode": "cooperative"
+      },
+      "targets": [
+        {
+          "refId": "nodes",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "import \"array\"\nimport \"join\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nnodes = array.from(rows: [{id: \"ISP1\", title: \"ISP1\", subtitle: \"ISP · 외부\", ip: \"외부\", x: -260.0, y: -330.0, r: 40.0}, {id: \"ISP2\", title: \"ISP2\", subtitle: \"ISP · 외부\", ip: \"외부\", x: 260.0, y: -330.0, r: 40.0}, {id: \"WAN1\", title: \"WAN1\", subtitle: \"WAN · 192.168.255.11\", ip: \"192.168.255.11\", x: -260.0, y: -195.0, r: 40.0}, {id: \"WAN2\", title: \"WAN2\", subtitle: \"WAN · 192.168.255.12\", ip: \"192.168.255.12\", x: 260.0, y: -195.0, r: 40.0}, {id: \"ASAv11\", title: \"ASAv11\", subtitle: \"Firewall · 192.168.255.21\", ip: \"192.168.255.21\", x: -260.0, y: -60.0, r: 40.0}, {id: \"ASAv12\", title: \"ASAv12\", subtitle: \"Firewall · 192.168.255.22\", ip: \"192.168.255.22\", x: 260.0, y: -60.0, r: 40.0}, {id: \"CC1\", title: \"CC1\", subtitle: \"Core · 192.168.255.2\", ip: \"192.168.255.2\", x: -260.0, y: 75.0, r: 40.0}, {id: \"CC2\", title: \"CC2\", subtitle: \"Core · 192.168.255.3\", ip: \"192.168.255.3\", x: 260.0, y: 75.0, r: 40.0}, {id: \"1F1\", title: \"1F1\", subtitle: \"Access · 192.168.255.101\", ip: \"192.168.255.101\", x: -560.0, y: 265.0, r: 40.0}, {id: \"1F2\", title: \"1F2\", subtitle: \"Access · 192.168.255.102\", ip: \"192.168.255.102\", x: -412.0, y: 265.0, r: 40.0}, {id: \"2F1\", title: \"2F1\", subtitle: \"Access · 192.168.255.103\", ip: \"192.168.255.103\", x: -264.0, y: 265.0, r: 40.0}, {id: \"2F2\", title: \"2F2\", subtitle: \"Access · 192.168.255.104\", ip: \"192.168.255.104\", x: -116.0, y: 265.0, r: 40.0}, {id: \"3F1\", title: \"3F1\", subtitle: \"Access · 192.168.255.105\", ip: \"192.168.255.105\", x: 32.0, y: 265.0, r: 40.0}, {id: \"3F2\", title: \"3F2\", subtitle: \"Access · 192.168.255.106\", ip: \"192.168.255.106\", x: 180.0, y: 265.0, r: 40.0}, {id: \"SRV1\", title: \"SRV1\", subtitle: \"Server SW · 192.168.255.31\", ip: \"192.168.255.31\", x: 360.0, y: 265.0, r: 40.0}, {id: \"SRV2\", title: \"SRV2\", subtitle: \"Server SW · 192.168.255.32\", ip: \"192.168.255.32\", x: 560.0, y: 265.0, r: 40.0}, {id: \"NMS\", title: \"NMS\", subtitle: \"NMS 서버 · 192.168.255.254\", ip: \"서버\", x: 460.0, y: 370.0, r: 40.0}, {id: \"site\", title: \"라파 대구 계명대\", subtitle: \"\", ip: \"label\", x: -560.0, y: -330.0, r: 1.0}])\npolled = from(bucket: bucket)\n  |> range(start: -15m)\n  |> filter(fn: (r) => r._measurement == \"snmp_system\" and r._field == \"sysUpTime\")\n  |> group(columns: [\"device\"])\n  |> last()\n  |> group()\n  |> map(fn: (r) => ({device: r.device, age: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\npolledAny = union(tables: [polled, array.from(rows: [{device: \"\", age: -1.0}])])\njoin.left(left: nodes, right: polledAny, on: (l, r) => l.id == r.device,\n  as: (l, r) => {\n    age = if exists r.age then r.age else -1.0\n    return {id: l.id, title: l.title, subtitle: l.subtitle, fixedx: l.x, fixedy: l.y, noderadius: l.r,\n      mainstat: if l.ip == \"label\" then \"\" else if l.ip == \"서버\" then \"수집 서버\" else if l.ip == \"외부\" then \"수집 안 함\" else if age < 0.0 then \"데이터 없음\" else if age <= 120.0 then \"응답\" else \"무응답\",\n      secondarystat: if age > 120.0 then string(v: int(v: age / 60.0)) + \"분 전\" else \"\",\n      arc__응답: if l.ip == \"서버\" or (age >= 0.0 and age <= 120.0) then 1.0 else 0.0,\n      arc__무응답: if age > 120.0 then 1.0 else 0.0,\n      arc__데이터없음: if age < 0.0 and l.ip != \"label\" and l.ip != \"서버\" then 1.0 else 0.0}\n  })\n"
+        },
+        {
+          "refId": "edges",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "import \"array\"\nimport \"dict\"\nimport \"join\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nends = [\"1F1|Et0/0\": \"CC1~1F1\", \"1F1|Et0/1\": \"CC1~1F1\", \"1F1|Et0/2\": \"CC2~1F1\", \"1F1|Et0/3\": \"CC2~1F1\", \"1F1|Eth0/0\": \"CC1~1F1\", \"1F1|Eth0/1\": \"CC1~1F1\", \"1F1|Eth0/2\": \"CC2~1F1\", \"1F1|Eth0/3\": \"CC2~1F1\", \"1F1|Ethernet0/0\": \"CC1~1F1\", \"1F1|Ethernet0/1\": \"CC1~1F1\", \"1F1|Ethernet0/2\": \"CC2~1F1\", \"1F1|Ethernet0/3\": \"CC2~1F1\", \"1F1|e0/0\": \"CC1~1F1\", \"1F1|e0/1\": \"CC1~1F1\", \"1F1|e0/2\": \"CC2~1F1\", \"1F1|e0/3\": \"CC2~1F1\", \"1F2|Et0/0\": \"CC1~1F2\", \"1F2|Et0/1\": \"CC1~1F2\", \"1F2|Et0/2\": \"CC2~1F2\", \"1F2|Et0/3\": \"CC2~1F2\", \"1F2|Eth0/0\": \"CC1~1F2\", \"1F2|Eth0/1\": \"CC1~1F2\", \"1F2|Eth0/2\": \"CC2~1F2\", \"1F2|Eth0/3\": \"CC2~1F2\", \"1F2|Ethernet0/0\": \"CC1~1F2\", \"1F2|Ethernet0/1\": \"CC1~1F2\", \"1F2|Ethernet0/2\": \"CC2~1F2\", \"1F2|Ethernet0/3\": \"CC2~1F2\", \"1F2|e0/0\": \"CC1~1F2\", \"1F2|e0/1\": \"CC1~1F2\", \"1F2|e0/2\": \"CC2~1F2\", \"1F2|e0/3\": \"CC2~1F2\", \"2F1|Et0/0\": \"CC1~2F1\", \"2F1|Et0/1\": \"CC1~2F1\", \"2F1|Et0/2\": \"CC2~2F1\", \"2F1|Et0/3\": \"CC2~2F1\", \"2F1|Eth0/0\": \"CC1~2F1\", \"2F1|Eth0/1\": \"CC1~2F1\", \"2F1|Eth0/2\": \"CC2~2F1\", \"2F1|Eth0/3\": \"CC2~2F1\", \"2F1|Ethernet0/0\": \"CC1~2F1\", \"2F1|Ethernet0/1\": \"CC1~2F1\", \"2F1|Ethernet0/2\": \"CC2~2F1\", \"2F1|Ethernet0/3\": \"CC2~2F1\", \"2F1|e0/0\": \"CC1~2F1\", \"2F1|e0/1\": \"CC1~2F1\", \"2F1|e0/2\": \"CC2~2F1\", \"2F1|e0/3\": \"CC2~2F1\", \"2F2|Et0/0\": \"CC1~2F2\", \"2F2|Et0/1\": \"CC1~2F2\", \"2F2|Et0/2\": \"CC2~2F2\", \"2F2|Et0/3\": \"CC2~2F2\", \"2F2|Eth0/0\": \"CC1~2F2\", \"2F2|Eth0/1\": \"CC1~2F2\", \"2F2|Eth0/2\": \"CC2~2F2\", \"2F2|Eth0/3\": \"CC2~2F2\", \"2F2|Ethernet0/0\": \"CC1~2F2\", \"2F2|Ethernet0/1\": \"CC1~2F2\", \"2F2|Ethernet0/2\": \"CC2~2F2\", \"2F2|Ethernet0/3\": \"CC2~2F2\", \"2F2|e0/0\": \"CC1~2F2\", \"2F2|e0/1\": \"CC1~2F2\", \"2F2|e0/2\": \"CC2~2F2\", \"2F2|e0/3\": \"CC2~2F2\", \"3F1|Et0/0\": \"CC1~3F1\", \"3F1|Et0/1\": \"CC1~3F1\", \"3F1|Et0/2\": \"CC2~3F1\", \"3F1|Et0/3\": \"CC2~3F1\", \"3F1|Eth0/0\": \"CC1~3F1\", \"3F1|Eth0/1\": \"CC1~3F1\", \"3F1|Eth0/2\": \"CC2~3F1\", \"3F1|Eth0/3\": \"CC2~3F1\", \"3F1|Ethernet0/0\": \"CC1~3F1\", \"3F1|Ethernet0/1\": \"CC1~3F1\", \"3F1|Ethernet0/2\": \"CC2~3F1\", \"3F1|Ethernet0/3\": \"CC2~3F1\", \"3F1|e0/0\": \"CC1~3F1\", \"3F1|e0/1\": \"CC1~3F1\", \"3F1|e0/2\": \"CC2~3F1\", \"3F1|e0/3\": \"CC2~3F1\", \"3F2|Et0/0\": \"CC1~3F2\", \"3F2|Et0/1\": \"CC1~3F2\", \"3F2|Et0/2\": \"CC2~3F2\", \"3F2|Et0/3\": \"CC2~3F2\", \"3F2|Eth0/0\": \"CC1~3F2\", \"3F2|Eth0/1\": \"CC1~3F2\", \"3F2|Eth0/2\": \"CC2~3F2\", \"3F2|Eth0/3\": \"CC2~3F2\", \"3F2|Ethernet0/0\": \"CC1~3F2\", \"3F2|Ethernet0/1\": \"CC1~3F2\", \"3F2|Ethernet0/2\": \"CC2~3F2\", \"3F2|Ethernet0/3\": \"CC2~3F2\", \"3F2|e0/0\": \"CC1~3F2\", \"3F2|e0/1\": \"CC1~3F2\", \"3F2|e0/2\": \"CC2~3F2\", \"3F2|e0/3\": \"CC2~3F2\", \"ASAv11|Ethernet0\": \"WAN1~ASAv11\", \"ASAv11|Ethernet1\": \"ASAv11~CC1\", \"ASAv11|Ethernet2\": \"ASAv11~CC1\", \"ASAv11|Ethernet3\": \"WAN1~ASAv11\", \"ASAv11|Ethernet4\": \"ASAv11~ASAv12\", \"ASAv11|Ethernet5\": \"ASAv11~ASAv12\", \"ASAv11|FO\": \"ASAv11~ASAv12\", \"ASAv11|STATE\": \"ASAv11~ASAv12\", \"ASAv12|Ethernet0\": \"WAN2~ASAv12\", \"ASAv12|Ethernet1\": \"ASAv12~CC2\", \"ASAv12|Ethernet2\": \"ASAv12~CC2\", \"ASAv12|Ethernet3\": \"WAN2~ASAv12\", \"ASAv12|Ethernet4\": \"ASAv11~ASAv12\", \"ASAv12|Ethernet5\": \"ASAv11~ASAv12\", \"ASAv12|FO\": \"ASAv11~ASAv12\", \"ASAv12|STATE\": \"ASAv11~ASAv12\", \"CC1|E1/1\": \"CC1~CC2\", \"CC1|E1/10\": \"CC1~2F2\", \"CC1|E1/11\": \"CC1~2F2\", \"CC1|E1/12\": \"CC1~3F1\", \"CC1|E1/13\": \"CC1~3F1\", \"CC1|E1/14\": \"CC1~3F2\", \"CC1|E1/15\": \"CC1~3F2\", \"CC1|E1/16\": \"CC1~SRV1\", \"CC1|E1/17\": \"CC1~SRV2\", \"CC1|E1/18\": \"ASAv11~CC1\", \"CC1|E1/19\": \"ASAv11~CC1\", \"CC1|E1/2\": \"CC1~CC2\", \"CC1|E1/3\": \"CC1~CC2\", \"CC1|E1/4\": \"CC1~1F1\", \"CC1|E1/5\": \"CC1~1F1\", \"CC1|E1/6\": \"CC1~1F2\", \"CC1|E1/7\": \"CC1~1F2\", \"CC1|E1/8\": \"CC1~2F1\", \"CC1|E1/9\": \"CC1~2F1\", \"CC1|Et1/1\": \"CC1~CC2\", \"CC1|Et1/10\": \"CC1~2F2\", \"CC1|Et1/11\": \"CC1~2F2\", \"CC1|Et1/12\": \"CC1~3F1\", \"CC1|Et1/13\": \"CC1~3F1\", \"CC1|Et1/14\": \"CC1~3F2\", \"CC1|Et1/15\": \"CC1~3F2\", \"CC1|Et1/16\": \"CC1~SRV1\", \"CC1|Et1/17\": \"CC1~SRV2\", \"CC1|Et1/18\": \"ASAv11~CC1\", \"CC1|Et1/19\": \"ASAv11~CC1\", \"CC1|Et1/2\": \"CC1~CC2\", \"CC1|Et1/3\": \"CC1~CC2\", \"CC1|Et1/4\": \"CC1~1F1\", \"CC1|Et1/5\": \"CC1~1F1\", \"CC1|Et1/6\": \"CC1~1F2\", \"CC1|Et1/7\": \"CC1~1F2\", \"CC1|Et1/8\": \"CC1~2F1\", \"CC1|Et1/9\": \"CC1~2F1\", \"CC1|Eth1/1\": \"CC1~CC2\", \"CC1|Eth1/10\": \"CC1~2F2\", \"CC1|Eth1/11\": \"CC1~2F2\", \"CC1|Eth1/12\": \"CC1~3F1\", \"CC1|Eth1/13\": \"CC1~3F1\", \"CC1|Eth1/14\": \"CC1~3F2\", \"CC1|Eth1/15\": \"CC1~3F2\", \"CC1|Eth1/16\": \"CC1~SRV1\", \"CC1|Eth1/17\": \"CC1~SRV2\", \"CC1|Eth1/18\": \"ASAv11~CC1\", \"CC1|Eth1/19\": \"ASAv11~CC1\", \"CC1|Eth1/2\": \"CC1~CC2\", \"CC1|Eth1/3\": \"CC1~CC2\", \"CC1|Eth1/4\": \"CC1~1F1\", \"CC1|Eth1/5\": \"CC1~1F1\", \"CC1|Eth1/6\": \"CC1~1F2\", \"CC1|Eth1/7\": \"CC1~1F2\", \"CC1|Eth1/8\": \"CC1~2F1\", \"CC1|Eth1/9\": \"CC1~2F1\", \"CC1|Ethernet1/1\": \"CC1~CC2\", \"CC1|Ethernet1/10\": \"CC1~2F2\", \"CC1|Ethernet1/11\": \"CC1~2F2\", \"CC1|Ethernet1/12\": \"CC1~3F1\", \"CC1|Ethernet1/13\": \"CC1~3F1\", \"CC1|Ethernet1/14\": \"CC1~3F2\", \"CC1|Ethernet1/15\": \"CC1~3F2\", \"CC1|Ethernet1/16\": \"CC1~SRV1\", \"CC1|Ethernet1/17\": \"CC1~SRV2\", \"CC1|Ethernet1/18\": \"ASAv11~CC1\", \"CC1|Ethernet1/19\": \"ASAv11~CC1\", \"CC1|Ethernet1/2\": \"CC1~CC2\", \"CC1|Ethernet1/3\": \"CC1~CC2\", \"CC1|Ethernet1/4\": \"CC1~1F1\", \"CC1|Ethernet1/5\": \"CC1~1F1\", \"CC1|Ethernet1/6\": \"CC1~1F2\", \"CC1|Ethernet1/7\": \"CC1~1F2\", \"CC1|Ethernet1/8\": \"CC1~2F1\", \"CC1|Ethernet1/9\": \"CC1~2F1\", \"CC2|E1/1\": \"CC1~CC2\", \"CC2|E1/10\": \"CC2~2F2\", \"CC2|E1/11\": \"CC2~2F2\", \"CC2|E1/12\": \"CC2~3F1\", \"CC2|E1/13\": \"CC2~3F1\", \"CC2|E1/14\": \"CC2~3F2\", \"CC2|E1/15\": \"CC2~3F2\", \"CC2|E1/16\": \"CC2~SRV1\", \"CC2|E1/17\": \"CC2~SRV2\", \"CC2|E1/18\": \"ASAv12~CC2\", \"CC2|E1/19\": \"ASAv12~CC2\", \"CC2|E1/2\": \"CC1~CC2\", \"CC2|E1/3\": \"CC1~CC2\", \"CC2|E1/4\": \"CC2~1F1\", \"CC2|E1/5\": \"CC2~1F1\", \"CC2|E1/6\": \"CC2~1F2\", \"CC2|E1/7\": \"CC2~1F2\", \"CC2|E1/8\": \"CC2~2F1\", \"CC2|E1/9\": \"CC2~2F1\", \"CC2|Et1/1\": \"CC1~CC2\", \"CC2|Et1/10\": \"CC2~2F2\", \"CC2|Et1/11\": \"CC2~2F2\", \"CC2|Et1/12\": \"CC2~3F1\", \"CC2|Et1/13\": \"CC2~3F1\", \"CC2|Et1/14\": \"CC2~3F2\", \"CC2|Et1/15\": \"CC2~3F2\", \"CC2|Et1/16\": \"CC2~SRV1\", \"CC2|Et1/17\": \"CC2~SRV2\", \"CC2|Et1/18\": \"ASAv12~CC2\", \"CC2|Et1/19\": \"ASAv12~CC2\", \"CC2|Et1/2\": \"CC1~CC2\", \"CC2|Et1/3\": \"CC1~CC2\", \"CC2|Et1/4\": \"CC2~1F1\", \"CC2|Et1/5\": \"CC2~1F1\", \"CC2|Et1/6\": \"CC2~1F2\", \"CC2|Et1/7\": \"CC2~1F2\", \"CC2|Et1/8\": \"CC2~2F1\", \"CC2|Et1/9\": \"CC2~2F1\", \"CC2|Eth1/1\": \"CC1~CC2\", \"CC2|Eth1/10\": \"CC2~2F2\", \"CC2|Eth1/11\": \"CC2~2F2\", \"CC2|Eth1/12\": \"CC2~3F1\", \"CC2|Eth1/13\": \"CC2~3F1\", \"CC2|Eth1/14\": \"CC2~3F2\", \"CC2|Eth1/15\": \"CC2~3F2\", \"CC2|Eth1/16\": \"CC2~SRV1\", \"CC2|Eth1/17\": \"CC2~SRV2\", \"CC2|Eth1/18\": \"ASAv12~CC2\", \"CC2|Eth1/19\": \"ASAv12~CC2\", \"CC2|Eth1/2\": \"CC1~CC2\", \"CC2|Eth1/3\": \"CC1~CC2\", \"CC2|Eth1/4\": \"CC2~1F1\", \"CC2|Eth1/5\": \"CC2~1F1\", \"CC2|Eth1/6\": \"CC2~1F2\", \"CC2|Eth1/7\": \"CC2~1F2\", \"CC2|Eth1/8\": \"CC2~2F1\", \"CC2|Eth1/9\": \"CC2~2F1\", \"CC2|Ethernet1/1\": \"CC1~CC2\", \"CC2|Ethernet1/10\": \"CC2~2F2\", \"CC2|Ethernet1/11\": \"CC2~2F2\", \"CC2|Ethernet1/12\": \"CC2~3F1\", \"CC2|Ethernet1/13\": \"CC2~3F1\", \"CC2|Ethernet1/14\": \"CC2~3F2\", \"CC2|Ethernet1/15\": \"CC2~3F2\", \"CC2|Ethernet1/16\": \"CC2~SRV1\", \"CC2|Ethernet1/17\": \"CC2~SRV2\", \"CC2|Ethernet1/18\": \"ASAv12~CC2\", \"CC2|Ethernet1/19\": \"ASAv12~CC2\", \"CC2|Ethernet1/2\": \"CC1~CC2\", \"CC2|Ethernet1/3\": \"CC1~CC2\", \"CC2|Ethernet1/4\": \"CC2~1F1\", \"CC2|Ethernet1/5\": \"CC2~1F1\", \"CC2|Ethernet1/6\": \"CC2~1F2\", \"CC2|Ethernet1/7\": \"CC2~1F2\", \"CC2|Ethernet1/8\": \"CC2~2F1\", \"CC2|Ethernet1/9\": \"CC2~2F1\", \"SRV1|E1/1\": \"SRV1~SRV2\", \"SRV1|E1/2\": \"SRV1~SRV2\", \"SRV1|E1/3\": \"SRV1~SRV2\", \"SRV1|E1/4\": \"CC1~SRV1\", \"SRV1|E1/5\": \"CC2~SRV1\", \"SRV1|E1/7\": \"SRV1~NMS\", \"SRV1|Et1/1\": \"SRV1~SRV2\", \"SRV1|Et1/2\": \"SRV1~SRV2\", \"SRV1|Et1/3\": \"SRV1~SRV2\", \"SRV1|Et1/4\": \"CC1~SRV1\", \"SRV1|Et1/5\": \"CC2~SRV1\", \"SRV1|Et1/7\": \"SRV1~NMS\", \"SRV1|Eth1/1\": \"SRV1~SRV2\", \"SRV1|Eth1/2\": \"SRV1~SRV2\", \"SRV1|Eth1/3\": \"SRV1~SRV2\", \"SRV1|Eth1/4\": \"CC1~SRV1\", \"SRV1|Eth1/5\": \"CC2~SRV1\", \"SRV1|Eth1/7\": \"SRV1~NMS\", \"SRV1|Ethernet1/1\": \"SRV1~SRV2\", \"SRV1|Ethernet1/2\": \"SRV1~SRV2\", \"SRV1|Ethernet1/3\": \"SRV1~SRV2\", \"SRV1|Ethernet1/4\": \"CC1~SRV1\", \"SRV1|Ethernet1/5\": \"CC2~SRV1\", \"SRV1|Ethernet1/7\": \"SRV1~NMS\", \"SRV2|E1/1\": \"SRV1~SRV2\", \"SRV2|E1/2\": \"SRV1~SRV2\", \"SRV2|E1/3\": \"SRV1~SRV2\", \"SRV2|E1/4\": \"CC1~SRV2\", \"SRV2|E1/5\": \"CC2~SRV2\", \"SRV2|Et1/1\": \"SRV1~SRV2\", \"SRV2|Et1/2\": \"SRV1~SRV2\", \"SRV2|Et1/3\": \"SRV1~SRV2\", \"SRV2|Et1/4\": \"CC1~SRV2\", \"SRV2|Et1/5\": \"CC2~SRV2\", \"SRV2|Eth1/1\": \"SRV1~SRV2\", \"SRV2|Eth1/2\": \"SRV1~SRV2\", \"SRV2|Eth1/3\": \"SRV1~SRV2\", \"SRV2|Eth1/4\": \"CC1~SRV2\", \"SRV2|Eth1/5\": \"CC2~SRV2\", \"SRV2|Ethernet1/1\": \"SRV1~SRV2\", \"SRV2|Ethernet1/2\": \"SRV1~SRV2\", \"SRV2|Ethernet1/3\": \"SRV1~SRV2\", \"SRV2|Ethernet1/4\": \"CC1~SRV2\", \"SRV2|Ethernet1/5\": \"CC2~SRV2\", \"WAN1|Et0/0\": \"WAN1~ASAv11\", \"WAN1|Et0/1\": \"WAN1~WAN2\", \"WAN1|Et0/2\": \"WAN1~WAN2\", \"WAN1|Et0/3\": \"WAN1~ASAv11\", \"WAN1|Et1/0\": \"ISP1~WAN1\", \"WAN1|Et1/1\": \"ISP2~WAN1\", \"WAN1|Eth0/0\": \"WAN1~ASAv11\", \"WAN1|Eth0/1\": \"WAN1~WAN2\", \"WAN1|Eth0/2\": \"WAN1~WAN2\", \"WAN1|Eth0/3\": \"WAN1~ASAv11\", \"WAN1|Eth1/0\": \"ISP1~WAN1\", \"WAN1|Eth1/1\": \"ISP2~WAN1\", \"WAN1|Ethernet0/0\": \"WAN1~ASAv11\", \"WAN1|Ethernet0/1\": \"WAN1~WAN2\", \"WAN1|Ethernet0/2\": \"WAN1~WAN2\", \"WAN1|Ethernet0/3\": \"WAN1~ASAv11\", \"WAN1|Ethernet1/0\": \"ISP1~WAN1\", \"WAN1|Ethernet1/1\": \"ISP2~WAN1\", \"WAN1|e0/0\": \"WAN1~ASAv11\", \"WAN1|e0/1\": \"WAN1~WAN2\", \"WAN1|e0/2\": \"WAN1~WAN2\", \"WAN1|e0/3\": \"WAN1~ASAv11\", \"WAN1|e1/0\": \"ISP1~WAN1\", \"WAN1|e1/1\": \"ISP2~WAN1\", \"WAN2|Et0/0\": \"WAN2~ASAv12\", \"WAN2|Et0/1\": \"WAN1~WAN2\", \"WAN2|Et0/2\": \"WAN1~WAN2\", \"WAN2|Et0/3\": \"WAN2~ASAv12\", \"WAN2|Et1/0\": \"ISP2~WAN2\", \"WAN2|Et1/1\": \"ISP1~WAN2\", \"WAN2|Eth0/0\": \"WAN2~ASAv12\", \"WAN2|Eth0/1\": \"WAN1~WAN2\", \"WAN2|Eth0/2\": \"WAN1~WAN2\", \"WAN2|Eth0/3\": \"WAN2~ASAv12\", \"WAN2|Eth1/0\": \"ISP2~WAN2\", \"WAN2|Eth1/1\": \"ISP1~WAN2\", \"WAN2|Ethernet0/0\": \"WAN2~ASAv12\", \"WAN2|Ethernet0/1\": \"WAN1~WAN2\", \"WAN2|Ethernet0/2\": \"WAN1~WAN2\", \"WAN2|Ethernet0/3\": \"WAN2~ASAv12\", \"WAN2|Ethernet1/0\": \"ISP2~WAN2\", \"WAN2|Ethernet1/1\": \"ISP1~WAN2\", \"WAN2|e0/0\": \"WAN2~ASAv12\", \"WAN2|e0/1\": \"WAN1~WAN2\", \"WAN2|e0/2\": \"WAN1~WAN2\", \"WAN2|e0/3\": \"WAN2~ASAv12\", \"WAN2|e1/0\": \"ISP2~WAN2\", \"WAN2|e1/1\": \"ISP1~WAN2\"]\nedges = array.from(rows: [{id: \"ASAv11~ASAv12\", source: \"ASAv11\", target: \"ASAv12\", label: \"2 links\", ports: \"ASAv11 Ethernet4 ↔ ASAv12 Ethernet4, ASAv11 Ethernet5 ↔ ASAv12 Ethernet5\"}, {id: \"ASAv11~CC1\", source: \"ASAv11\", target: \"CC1\", label: \"Po30\", ports: \"ASAv11 Ethernet1 ↔ CC1 E1/18, ASAv11 Ethernet2 ↔ CC1 E1/19\"}, {id: \"ASAv12~CC2\", source: \"ASAv12\", target: \"CC2\", label: \"Po30\", ports: \"ASAv12 Ethernet1 ↔ CC2 E1/18, ASAv12 Ethernet2 ↔ CC2 E1/19\"}, {id: \"CC1~1F1\", source: \"CC1\", target: \"1F1\", label: \"Po11\", ports: \"CC1 E1/4 ↔ 1F1 e0/0, CC1 E1/5 ↔ 1F1 e0/1\"}, {id: \"CC1~1F2\", source: \"CC1\", target: \"1F2\", label: \"Po12\", ports: \"CC1 E1/6 ↔ 1F2 e0/0, CC1 E1/7 ↔ 1F2 e0/1\"}, {id: \"CC1~2F1\", source: \"CC1\", target: \"2F1\", label: \"Po13\", ports: \"CC1 E1/8 ↔ 2F1 e0/0, CC1 E1/9 ↔ 2F1 e0/1\"}, {id: \"CC1~2F2\", source: \"CC1\", target: \"2F2\", label: \"Po14\", ports: \"CC1 E1/10 ↔ 2F2 e0/0, CC1 E1/11 ↔ 2F2 e0/1\"}, {id: \"CC1~3F1\", source: \"CC1\", target: \"3F1\", label: \"Po15\", ports: \"CC1 E1/12 ↔ 3F1 e0/0, CC1 E1/13 ↔ 3F1 e0/1\"}, {id: \"CC1~3F2\", source: \"CC1\", target: \"3F2\", label: \"Po16\", ports: \"CC1 E1/14 ↔ 3F2 e0/0, CC1 E1/15 ↔ 3F2 e0/1\"}, {id: \"CC1~CC2\", source: \"CC1\", target: \"CC2\", label: \"Po1\", ports: \"CC1 E1/1 ↔ CC2 E1/1, CC1 E1/2 ↔ CC2 E1/2, CC1 E1/3 ↔ CC2 E1/3\"}, {id: \"CC1~SRV1\", source: \"CC1\", target: \"SRV1\", label: \"Po20\", ports: \"CC1 E1/16 ↔ SRV1 E1/4\"}, {id: \"CC1~SRV2\", source: \"CC1\", target: \"SRV2\", label: \"Po20\", ports: \"CC1 E1/17 ↔ SRV2 E1/4\"}, {id: \"CC2~1F1\", source: \"CC2\", target: \"1F1\", label: \"Po11\", ports: \"CC2 E1/4 ↔ 1F1 e0/2, CC2 E1/5 ↔ 1F1 e0/3\"}, {id: \"CC2~1F2\", source: \"CC2\", target: \"1F2\", label: \"Po12\", ports: \"CC2 E1/6 ↔ 1F2 e0/2, CC2 E1/7 ↔ 1F2 e0/3\"}, {id: \"CC2~2F1\", source: \"CC2\", target: \"2F1\", label: \"Po13\", ports: \"CC2 E1/8 ↔ 2F1 e0/2, CC2 E1/9 ↔ 2F1 e0/3\"}, {id: \"CC2~2F2\", source: \"CC2\", target: \"2F2\", label: \"Po14\", ports: \"CC2 E1/10 ↔ 2F2 e0/2, CC2 E1/11 ↔ 2F2 e0/3\"}, {id: \"CC2~3F1\", source: \"CC2\", target: \"3F1\", label: \"Po15\", ports: \"CC2 E1/12 ↔ 3F1 e0/2, CC2 E1/13 ↔ 3F1 e0/3\"}, {id: \"CC2~3F2\", source: \"CC2\", target: \"3F2\", label: \"Po16\", ports: \"CC2 E1/14 ↔ 3F2 e0/2, CC2 E1/15 ↔ 3F2 e0/3\"}, {id: \"CC2~SRV1\", source: \"CC2\", target: \"SRV1\", label: \"Po20\", ports: \"CC2 E1/16 ↔ SRV1 E1/5\"}, {id: \"CC2~SRV2\", source: \"CC2\", target: \"SRV2\", label: \"Po20\", ports: \"CC2 E1/17 ↔ SRV2 E1/5\"}, {id: \"ISP1~WAN1\", source: \"ISP1\", target: \"WAN1\", label: \"1 link\", ports: \"ISP1 e1/0 ↔ WAN1 e1/0\"}, {id: \"ISP1~WAN2\", source: \"ISP1\", target: \"WAN2\", label: \"1 link\", ports: \"ISP1 e0/1 ↔ WAN2 e1/1\"}, {id: \"ISP2~WAN1\", source: \"ISP2\", target: \"WAN1\", label: \"1 link\", ports: \"ISP2 e0/1 ↔ WAN1 e1/1\"}, {id: \"ISP2~WAN2\", source: \"ISP2\", target: \"WAN2\", label: \"1 link\", ports: \"ISP2 e1/0 ↔ WAN2 e1/0\"}, {id: \"SRV1~NMS\", source: \"SRV1\", target: \"NMS\", label: \"1 link\", ports: \"SRV1 E1/7 ↔ NMS ens35\"}, {id: \"SRV1~SRV2\", source: \"SRV1\", target: \"SRV2\", label: \"Po200\", ports: \"SRV1 E1/1 ↔ SRV2 E1/1, SRV1 E1/2 ↔ SRV2 E1/2, SRV1 E1/3 ↔ SRV2 E1/3\"}, {id: \"WAN1~ASAv11\", source: \"WAN1\", target: \"ASAv11\", label: \"Po2\", ports: \"WAN1 e0/0 ↔ ASAv11 Ethernet0, WAN1 e0/3 ↔ ASAv11 Ethernet3\"}, {id: \"WAN1~WAN2\", source: \"WAN1\", target: \"WAN2\", label: \"Po1\", ports: \"WAN1 e0/1 ↔ WAN2 e0/1, WAN1 e0/2 ↔ WAN2 e0/2\"}, {id: \"WAN2~ASAv12\", source: \"WAN2\", target: \"ASAv12\", label: \"Po2\", ports: \"WAN2 e0/0 ↔ ASAv12 Ethernet0, WAN2 e0/3 ↔ ASAv12 Ethernet3\"}])\nstatus = from(bucket: bucket)\n  |> range(start: -15m)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r._field == \"ifOperStatus\")\n  |> group(columns: [\"device\", \"ifName\"])\n  |> last()\n  |> group()\n  |> map(fn: (r) => ({edge: dict.get(dict: ends, key: r.device + \"|\" + r.ifName, default: \"\"), v: r._value}))\n  |> filter(fn: (r) => r.edge != \"\")\n  |> group(columns: [\"edge\"])\n  |> reduce(identity: {up: 0, down: 0}, fn: (r, accumulator) => ({up: accumulator.up + (if r.v == 1 then 1 else 0),\n       down: accumulator.down + (if r.v == 1 then 0 else 1)}))\n  |> group()\nstatusAny = union(tables: [status, array.from(rows: [{edge: \"\", up: 0, down: 0}])])\njoin.left(left: edges, right: statusAny, on: (l, r) => l.id == r.edge,\n  as: (l, r) => {\n    up = if exists r.up then r.up else 0\n    down = if exists r.down then r.down else 0\n    return {id: l.id, source: l.source, target: l.target, mainstat: l.label,\n      secondarystat: if up + down == 0 then \"상태 없음\" else if down > 0 then \"down 포트 \" + string(v: down) else \"up\",\n      detail__포트: l.ports,\n      color: if up + down == 0 then \"gray\" else if down > 0 then \"red\" else \"green\", highlighted: down > 0}\n  })\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "온라인 상태",
+      "description": "장비마다 마지막 SNMP 응답. 초록 = 2분 안(온라인), 빨강 = 2분 넘음(오프라인). 누르면 장비 상세로 간다.",
+      "gridPos": {
+        "h": 16,
+        "w": 6,
+        "x": 0,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__field.labels.device}",
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 120
+              }
+            ]
+          },
+          "links": [
+            {
+              "title": "장비 상세",
+              "url": "/d/nms-device/?${__url_time_range}&var-environment=${environment}&var-device=${__field.labels.device}",
+              "targetBlank": false
+            }
+          ],
+          "noValue": "SNMP 데이터 없음"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "name",
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "orientation": "auto",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "showPercentChange": false,
+        "text": {
+          "titleSize": 11
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nfrom(bucket: bucket)\n  |> range(start: -24h)\n  |> filter(fn: (r) => r._measurement == \"snmp_system\" and r._field == \"sysUpTime\")\n  |> group(columns: [\"device\"])\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, device: r.device, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))\n  |> group(columns: [\"device\"])\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      }
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "최근 주요 로그 (critical · error · warning)",
+      "description": "장비 Syslog 중 심각도 0~4만, 최신이 위. 왼쪽 색: 빨강 critical·error, 주황 warning. 반복 경고(ASA 711004, CDP mismatch)는 뺀다.",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "이 기간 주요 로그 없음"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"$environment\"} |~ \"%[A-Z][A-Z0-9_]*-[0-4]-\" !~ \"ASA-4-711004|CDP-4-DUPLEX_MISMATCH|CDP-4-NATIVE_VLAN_MISMATCH\" !~ \"%ASA-[0-7]-(106014|106023|106100):\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | line_format `{{ .device }}  {{ regexReplaceAll \"^.*(%[A-Z][A-Z0-9_]*-[0-7]-)\" __line__ \"${1}\" }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 300
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      }
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "사건",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 34
+      },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "열린 사건 (누르면 목록)",
+      "description": "지금 열려 있는 사건 수(incident_summary record=open 최신 값). 숫자를 누르면 사건 이력에서 그 상태의 사건만 보여 준다.",
+      "gridPos": {
+        "h": 9,
+        "w": 6,
+        "x": 0,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "기록 없음 (사건 이력 기록이 동작하지 않음)"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "감지(미복구)"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "감지(미복구) 사건 보기",
+                    "url": "/d/nms-incidents/?${__url_time_range}&var-environment=${environment}&var-status=감지",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "부분 복구"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "부분 복구 사건 보기",
+                    "url": "/d/nms-incidents/?${__url_time_range}&var-environment=${environment}&var-status=부분 복구",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "열린 사건 합계"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "열린 사건 합계 사건 보기",
+                    "url": "/d/nms-incidents/?${__url_time_range}&var-environment=${environment}&var-status=감지|부분 복구",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "orientation": "horizontal",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "last_over_time({source_kind=\"incident_summary\", environment=\"$environment\", record=\"open\"} | json v=\"open_detected\" | unwrap v [2h])",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "open_detected",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "last_over_time({source_kind=\"incident_summary\", environment=\"$environment\", record=\"open\"} | json v=\"open_partial\" | unwrap v [2h])",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "open_partial",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "last_over_time({source_kind=\"incident_summary\", environment=\"$environment\", record=\"open\"} | json v=\"open_total\" | unwrap v [2h])",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "open_total",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "timeFrom": "7d"
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "최근 사건 (7일, 최신 10건)",
+      "description": "최근 7일에 상태가 기록된 사건. 날짜·시각은 마지막 이벤트(KST). 사건 ID를 누르면 사건 이력으로 간다.",
+      "gridPos": {
+        "h": 9,
+        "w": 18,
+        "x": 6,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사건 ID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "사건 이력에서 보기",
+                    "url": "/d/nms-incidents/?var-environment=${environment}&var-incident_id=${__value.raw}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사건 ID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "날짜"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "시각"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "상태"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "종류"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "루트 장비"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "확신"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 58
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "상태"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "감지": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "부분 복구": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "복구": {
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "AI 원인 요약"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", record=\"state\"}",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 5000
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Time",
+                "desc": false
+              }
+            ]
+          }
+        },
+        {
+          "id": "groupBy",
+          "options": {
+            "fields": {
+              "incident_id": {
+                "aggregations": [],
+                "operation": "groupby"
+              },
+              "kind_label": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "status_label": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "root_device": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "confidence": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "ai_cause": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "last_event_at": {
+                "aggregations": [
+                  "last",
+                  "lastNotNull"
+                ],
+                "operation": "aggregate"
+              }
+            }
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "last_event_at (last)",
+                "destinationType": "time"
+              },
+              {
+                "targetField": "last_event_at (lastNotNull)",
+                "destinationType": "time"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "last_event_at (last)",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "limit",
+          "options": {
+            "limitField": 10
+          }
+        },
+        {
+          "id": "formatTime",
+          "options": {
+            "timeField": "last_event_at (lastNotNull)",
+            "outputFormat": "YYYY/MM/DD",
+            "useTimezone": true
+          }
+        },
+        {
+          "id": "formatTime",
+          "options": {
+            "timeField": "last_event_at (last)",
+            "outputFormat": "HH:mm",
+            "useTimezone": true
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "incident_id": "사건 ID",
+              "last_event_at (lastNotNull)": "날짜",
+              "last_event_at (last)": "시각",
+              "status_label (last)": "상태",
+              "kind_label (last)": "종류",
+              "root_device (last)": "루트 장비",
+              "confidence (last)": "확신",
+              "ai_cause (last)": "AI 원인 요약"
+            },
+            "indexByName": {
+              "incident_id": 0,
+              "last_event_at (lastNotNull)": 1,
+              "last_event_at (last)": 2,
+              "status_label (last)": 3,
+              "kind_label (last)": 4,
+              "root_device (last)": 5,
+              "confidence (last)": 6,
+              "ai_cause (last)": 7
+            }
+          }
+        }
+      ],
+      "timeFrom": "7d"
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "역할별 로그",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 44
+      },
+      "panels": []
+    },
+    {
+      "id": 10,
+      "type": "bargauge",
+      "title": "역할별 로그 수 (누르면 로그)",
+      "description": "inventory 역할로 묶은 이 기간 Syslog 수(장애 여부가 아니라 양). 막대를 누르면 그 역할의 로그를 연다.",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 45
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "links": [
+            {
+              "title": "이 역할의 로그",
+              "url": "/d/nms-logs/?${__url_time_range}&var-environment=${environment}&var-role=${__data.fields.Field}",
+              "targetBlank": false
+            }
+          ],
+          "noValue": "이 기간에 받은 로그 없음"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "valueMode": "color",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [],
+          "values": true,
+          "fields": "/^Total$/"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum by (role) (count_over_time({source_kind=\"$environment\"} | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` [$__interval]))",
+          "queryType": "range",
+          "editorMode": "code",
+          "legendFormat": "{{role}}"
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "reduce",
+          "options": {
+            "mode": "seriesToRows",
+            "reducers": [
+              "sum"
+            ],
+            "includeTimeField": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "bargauge",
+      "title": "역할별 오류 로그 수 (critical·error, 누르면 로그)",
+      "description": "심각도 0~3(%FAC-0~3-) 줄 수. 0이면 초록, 1건부터 주황, 20건부터 빨강. 막대를 누르면 그 역할의 오류 로그를 연다.",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 45
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 20
+              }
+            ]
+          },
+          "links": [
+            {
+              "title": "이 역할의 오류 로그",
+              "url": "/d/nms-logs/?${__url_time_range}&var-environment=${environment}&var-role=${__data.fields.Field}&var-level=critical%7Cerror",
+              "targetBlank": false
+            }
+          ],
+          "noValue": "이 기간 오류 로그 없음"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "valueMode": "color",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [],
+          "values": true,
+          "fields": "/^Total$/"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum by (role) (count_over_time({source_kind=\"$environment\"} |~ \"%[A-Z0-9_]+-[0-3]-\" !~ \"%ASA-[0-7]-(106014|106023|106100):\" | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` [$__interval]))",
+          "queryType": "range",
+          "editorMode": "code",
+          "legendFormat": "{{role}}"
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "reduce",
+          "options": {
+            "mode": "seriesToRows",
+            "reducers": [
+              "sum"
+            ],
+            "includeTimeField": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "장비별 로그 수신",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 52
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "장비별 마지막 로그 수신 (7일)",
+      "description": "Loki 원본 로그 기준(가상화 로그 제외), 최근 7일. 마지막 수신이 오래된 장비는 로그 설정·전송을 확인한다.",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 53
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "마지막 수신"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "max by (device, role) (max_over_time({source_kind=\"$environment\"} | label_format device=`{{ if eq .device \"127.0.0.1\" }}server-test{{ else }}{{ if eq .device \"192.168.255.101\" }}1F1{{ else }}{{ if eq .device \"192.168.255.102\" }}1F2{{ else }}{{ if eq .device \"192.168.255.103\" }}2F1{{ else }}{{ if eq .device \"192.168.255.104\" }}2F2{{ else }}{{ if eq .device \"192.168.255.105\" }}3F1{{ else }}{{ if eq .device \"192.168.255.106\" }}3F2{{ else }}{{ if eq .device \"192.168.255.11\" }}WAN1{{ else }}{{ if eq .device \"192.168.255.12\" }}WAN2{{ else }}{{ if eq .device \"192.168.255.2\" }}CC1{{ else }}{{ if eq .device \"192.168.255.21\" }}ASAv11{{ else }}{{ if eq .device \"192.168.255.22\" }}ASAv12{{ else }}{{ if eq .device \"192.168.255.3\" }}CC2{{ else }}{{ if eq .device \"192.168.255.31\" }}SRV1{{ else }}{{ if eq .device \"192.168.255.32\" }}SRV2{{ else }}{{ .device }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}` | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [$__range])) * 1000",
+          "queryType": "instant",
+          "editorMode": "code",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum by (device, role) (count_over_time({source_kind=\"$environment\"} | label_format device=`{{ if eq .device \"127.0.0.1\" }}server-test{{ else }}{{ if eq .device \"192.168.255.101\" }}1F1{{ else }}{{ if eq .device \"192.168.255.102\" }}1F2{{ else }}{{ if eq .device \"192.168.255.103\" }}2F1{{ else }}{{ if eq .device \"192.168.255.104\" }}2F2{{ else }}{{ if eq .device \"192.168.255.105\" }}3F1{{ else }}{{ if eq .device \"192.168.255.106\" }}3F2{{ else }}{{ if eq .device \"192.168.255.11\" }}WAN1{{ else }}{{ if eq .device \"192.168.255.12\" }}WAN2{{ else }}{{ if eq .device \"192.168.255.2\" }}CC1{{ else }}{{ if eq .device \"192.168.255.21\" }}ASAv11{{ else }}{{ if eq .device \"192.168.255.22\" }}ASAv12{{ else }}{{ if eq .device \"192.168.255.3\" }}CC2{{ else }}{{ if eq .device \"192.168.255.31\" }}SRV1{{ else }}{{ if eq .device \"192.168.255.32\" }}SRV2{{ else }}{{ .device }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}` | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "device": "장비",
+              "role": "역할",
+              "Value #A": "마지막 수신",
+              "Value #B": "로그 수(7일)"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "역할",
+                "desc": false
+              }
+            ]
+          }
+        }
+      ],
+      "timeFrom": "7d"
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

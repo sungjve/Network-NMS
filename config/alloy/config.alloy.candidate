@@ -1,0 +1,738 @@
+loki.relabel "network" {
+  forward_to = []
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    target_label = "source_ip"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    target_label = "device"
+  }
+  // BEGIN generated device labels (scripts/alloy_device_labels.py from inventory.csv; do not edit by hand)
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "127\\.0\\.0\\.1"
+    replacement = "server-test"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "127\\.0\\.0\\.1"
+    replacement = "test"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.11"
+    replacement = "WAN1"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.11"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.12"
+    replacement = "WAN2"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.12"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.21"
+    replacement = "ASAv11"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.21"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.22"
+    replacement = "ASAv12"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.22"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.2"
+    replacement = "CC1"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.2"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.3"
+    replacement = "CC2"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.3"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.31"
+    replacement = "SRV1"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.31"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.32"
+    replacement = "SRV2"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.32"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.101"
+    replacement = "1F1"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.101"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.102"
+    replacement = "1F2"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.102"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.103"
+    replacement = "2F1"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.103"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.104"
+    replacement = "2F2"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.104"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.105"
+    replacement = "3F1"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.105"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.106"
+    replacement = "3F2"
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    regex = "192\\.168\\.255\\.106"
+    replacement = "virtual"
+    target_label = "environment"
+  }
+  // END generated device labels
+  rule {
+    source_labels = ["__syslog_message_severity"]
+    target_label = "severity"
+  }
+}
+
+loki.source.syslog "network" {
+  listener {
+    address = "0.0.0.0:1514"
+    protocol = "tcp"
+    syslog_format = "rfc5424"
+    label_structured_data = true
+    use_rfc5424_message = true
+    use_incoming_timestamp = false
+    labels = {
+      job = "syslog",
+      source_kind = "network",
+      environment = "unknown",
+    }
+  }
+  relabel_rules = loki.relabel.network.rules
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// Virtualization syslog
+loki.relabel "virtualization" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__syslog_message_sd_nms_32473_source_ip"]
+    target_label = "source_ip"
+  }
+  rule {
+    source_labels = ["source_ip"]
+    regex         = "192\\.168\\.255\\.(250|251)"
+    target_label  = "vsphere_role"
+    replacement   = "esxi"
+  }
+  rule {
+    source_labels = ["__syslog_message_hostname"]
+    target_label = "device"
+  }
+  rule {
+    source_labels = ["device"]
+    regex         = "(?i)vcsa"
+    target_label  = "vsphere_role"
+    replacement   = "vcenter"
+  }
+  rule {
+    source_labels = ["__syslog_message_app_name"]
+    target_label = "app"
+  }
+  rule {
+    source_labels = ["__syslog_message_severity"]
+    target_label = "severity"
+  }
+}
+
+loki.source.syslog "virtualization" {
+  listener {
+    address = "0.0.0.0:6514"
+    protocol = "tcp"
+    syslog_format = "rfc5424"
+    label_structured_data = true
+    use_rfc5424_message = true
+    use_incoming_timestamp = false
+    labels = {
+      job = "syslog",
+      source_kind = "virtualization",
+    }
+  }
+  relabel_rules = loki.relabel.virtualization.rules
+  forward_to = [loki.process.virtualization.receiver]
+}
+
+// Virtualization classification v1
+loki.process "virtualization" {
+  forward_to = [loki.process.virtualization_ops.receiver]
+  stage.match {
+   selector = `{source_kind="virtualization"}`
+  stage.static_labels {
+    values = {
+      parser_version = "v1",
+      log_category = "unclassified",
+      visibility = "review",
+    }
+  }
+  stage.regex {
+    expression = "(?s)^.*?\\[nms@32473[^\\]]*\\]\\s+(?:<\\d+>1\\s+\\S+\\s+\\S+\\s+\\S+\\s+\\S+\\s+\\S+\\s+(?:-|\\[[^\\]]*\\])\\s+)?(?P<body>.*)$"
+  }
+  stage.regex {
+    source = "body"
+    expression = "(?i)^\\[?\\d{4}-\\d{2}-\\d{2}[T ][^\\s\\]]+\\]?\\s+(?:(?:\\[[^\\]]*\\]|\\S+)\\s+){0,3}?(?:\\[\\d+\\])?[\\[| ]*(?P<level_token>WARN(?:ING)?|ERROR|CRIT(?:ICAL)?|FATAL|PANIC|ALERT|EMERG(?:ENCY)?|INFO(?:RMATIONAL)?|DEBUG|TRACE|VERBOSE)(?:[\\s:\\]|]|$)"
+  }
+  stage.template {
+    source = "event_level"
+    template = "{{if .level_token}}{{$l := ToUpper .level_token}}{{if eq $l \"WARNING\"}}WARN{{else if eq $l \"INFORMATIONAL\"}}INFO{{else if eq $l \"VERBOSE\"}}DEBUG{{else if or (eq $l \"CRIT\") (eq $l \"CRITICAL\") (eq $l \"FATAL\") (eq $l \"PANIC\") (eq $l \"ALERT\") (eq $l \"EMERG\") (eq $l \"EMERGENCY\")}}ERROR{{else}}{{$l}}{{end}}{{else}}UNKNOWN{{end}}"
+  }
+  stage.labels {
+    values = {
+      event_level = "event_level",
+    }
+  }
+  stage.match {
+    selector = "{app=~\".*[-_]access\"}"
+  stage.static_labels {
+    values = {
+      log_category = "access",
+      visibility = "review",
+    }
+  }
+  }
+  stage.match {
+    selector = "{app=~\".*[-_]access\"} |~ \"HTTP/[0-9.]+[\\\" ]+[23][0-9]{2}\\\\b\""
+  stage.static_labels {
+    values = {
+      log_category = "access",
+      visibility = "detail",
+    }
+  }
+  }
+  stage.match {
+    selector = "{event_level=~\"DEBUG|TRACE\"}"
+  stage.static_labels {
+    values = {
+      log_category = "diagnostic",
+      visibility = "detail",
+    }
+  }
+  }
+  stage.match {
+    selector = "{app=~\"procstate|gclog|.*-gc\"}"
+  stage.static_labels {
+    values = {
+      log_category = "diagnostic",
+      visibility = "detail",
+    }
+  }
+  }
+  stage.match {
+    selector = "{event_level=\"INFO\"} |~ \"(Request took [0-9]+ millis|Active thread count is:|API BEGIN:|API COMPLETE:|-- BEGIN lro-|-- FINISH lro-|Initializing with trust store|thread started|thread ended)\""
+  stage.static_labels {
+    values = {
+      log_category = "routine",
+      visibility = "detail",
+    }
+  }
+  }
+  stage.match {
+    selector = "{app=\"dnsmasq\"} |~ \"(query\\\\[|cached |forwarded )\""
+  stage.static_labels {
+    values = {
+      log_category = "routine",
+      visibility = "detail",
+    }
+  }
+  }
+  stage.match {
+    selector = "{source_kind=\"virtualization\"} |~ \"\\\\b(VmPoweredOnEvent|VmPoweredOffEvent|VmMigratedEvent|VmReconfiguredEvent)\\\\b\""
+  stage.static_labels {
+    values = {
+      log_category = "change",
+      visibility = "focus",
+    }
+  }
+  }
+    stage.match {
+    selector = `{source_kind="virtualization", app="dnsmasq"} |= "reply error is SERVFAIL"`
+
+    stage.static_labels {
+      values = {
+        event_type = "dns_servfail",
+      }
+    }
+  }
+  stage.match {
+    selector = "{source_kind=\"virtualization\"} |~ \"(?i)(\\\\bSERVFAIL\\\\b|\\\\bAPD\\\\b|\\\\bPDL\\\\b|authentication failed|login failed)\""
+  stage.static_labels {
+    values = {
+      log_category = "alert",
+      visibility = "focus",
+    }
+  }
+  }
+  stage.match {
+    selector = "{app=~\".*[-_]access\"} |~ \"HTTP/[0-9.]+[\\\" ]+[45][0-9]{2}\\\\b\""
+  stage.static_labels {
+    values = {
+      log_category = "alert",
+      visibility = "focus",
+    }
+  }
+  }
+  stage.match {
+    selector = "{event_level=~\"ERROR|WARN\"}"
+  stage.static_labels {
+    values = {
+      log_category = "alert",
+      visibility = "focus",
+    }
+  }
+  }
+
+    // Classify events for the vSphere summary.
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type="", app="vpxd-main"} |~ "Response from host host-[0-9]+ is NULL\\b"`
+      stage.static_labels {
+        values = { event_type = "esxi_host_rpc_empty_response" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type="", app="vpxd-main"} |~ "(?s)(vim\\.fault\\.InvalidName.*config\\.vcls\\.clusters\\.|config\\.vcls\\.clusters\\..*vim\\.fault\\.InvalidName)"`
+      stage.static_labels {
+        values = { event_type = "vcls_setting_query_invalid_name" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type=""} |~ "(?i)\\b(network uplink redundancy lost|lost uplink redundancy)\\b"`
+      stage.static_labels {
+        values = { event_type = "esxi_uplink_redundancy_lost" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type=""} |~ "(?i)\\b(network uplink redundancy restored|uplink redundancy restored on virtual switch)\\b"`
+      stage.static_labels {
+        values = { event_type = "esxi_uplink_redundancy_restored" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type=""} |~ "\\bHostConnectionLostEvent\\b"`
+      stage.static_labels {
+        values = { event_type = "esxi_host_connection_lost" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type=""} |~ "(?i)\\b(esx\\.problem\\.storage\\.apd\\.start|has entered the All Paths Down state)\\b"`
+      stage.static_labels {
+        values = { event_type = "esxi_storage_apd_started" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type=""} |~ "(?i)\\b(esx\\.clear\\.storage\\.apd\\.exit|has exited the All Paths Down state)\\b"`
+      stage.static_labels {
+        values = { event_type = "esxi_storage_apd_cleared" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type=""} |~ "(?i)\\bhas been removed or is permanently inaccessible\\b"`
+      stage.static_labels {
+        values = { event_type = "esxi_storage_pdl" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type=""} |~ "(?i)\\b(VmRestartedByHAEvent|vSphere HA restarted (a |this )?virtual machine)\\b"`
+      stage.static_labels {
+        values = { event_type = "vsphere_ha_vm_restarted" }
+      }
+    }
+
+    // Exact CHECK signatures shared with the virtualization incident rulebook.
+    stage.match {
+      selector = `{source_kind="virtualization", event_type="", app="net-cdp"} |= "bad frame: invalid TLV"`
+      stage.static_labels {
+        values = { event_type = "cdp_tlv_invalid" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type="", app="Hostd"} |= "Failed to deserialize XDR NIC data"`
+      stage.static_labels {
+        values = { event_type = "vm_nic_xdr_invalid" }
+      }
+    }
+
+    stage.match {
+      selector = `{source_kind="virtualization", event_type="", app="vsan-health-main"} |= "Cannot resolve vmware.com"`
+      stage.static_labels {
+        values = { event_type = "vsan_external_dns_failure" }
+      }
+    }
+  }
+}
+
+loki.process "virtualization_ops" {
+  forward_to = [loki.process.virtualization_audit.receiver]
+
+  stage.regex {
+    expression = `(?s)^.*?\[nms@32473[^\]]*\]\s+(?:<\d+>1\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+(?:-|\[[^\]]*\])\s+)?(?P<ops_body>.*)$`
+  }
+
+  stage.regex {
+    expression = `(?s)^(?P<ops_raw>.*)$`
+  }
+
+  stage.template {
+    source = "ops_body"
+    template = `{{if .ops_body}}{{.ops_body}}{{else}}{{.ops_raw}}{{end}}`
+  }
+
+  stage.regex {
+    source = "ops_body"
+    expression = `HTTP/[0-9.]+[" ]+(?P<http_class>[1-5])[0-9]{2}\b`
+  }
+
+  stage.regex {
+    source = "ops_body"
+    expression = `(?i)(?P<failure_marker>\bSERVFAIL\b|\bAPD\b|\bPDL\b|authentication failed|login failed)`
+  }
+
+  stage.regex {
+    source = "ops_body"
+    expression = `(?P<priority_impact_marker>(?i)(\bHostConnectionLostEvent\b|\besx\.problem\.storage\.apd\.start\b|\bhas entered the All Paths Down state\b|\bhas been removed or is permanently inaccessible\b))`
+  }
+
+  stage.regex {
+    source = "ops_body"
+    expression = `(?P<priority_warning_marker>(?i)(?:\b(network uplink redundancy lost|lost uplink redundancy)\b)|(?:(\bVmRestartedByHAEvent\b|\bvSphere HA restarted (a |this )?virtual machine\b)))`
+  }
+
+  stage.template {
+    source = "ops_attention"
+    template = `{{$line := .ops_body}}{{if or .priority_impact_marker (eq .event_type "esxi_host_connection_lost") (eq .event_type "esxi_storage_apd_started") (eq .event_type "esxi_storage_pdl")}}ERROR{{else if or .priority_warning_marker (eq .event_type "esxi_uplink_redundancy_lost") (eq .event_type "vsphere_ha_vm_restarted")}}WARN{{else if or (eq .event_type "dns_servfail") (eq .event_type "vcls_setting_query_invalid_name") (and (eq .app "dnsmasq") (contains "reply error is SERVFAIL" $line)) (and (eq .app "vpxd-main") (contains "vim.fault.InvalidName" $line) (contains "config.vcls.clusters." $line)) (and (eq .app "envoy-access") (eq .http_class "5") (contains "wcp-vCLS" $line) (contains "QueryOptions" $line)) (and (eq .app "analytics") (contains "UnknownHostException: vcsa.vmware.com" $line)) (or (and (eq .app "vpxd-main") (contains "VMOMI activation LRO failed" $line) (contains "opID=wcp-vCLS-" $line) (contains "vim.option.OptionManager.queryView" $line) (contains "InvalidName" $line)) (and (eq .app "vpxd-main") (contains "sub=StatsRegistry" $line) (contains "No managed dpus present; Skipping fetch for host" $line)) (and (eq .app "analytics") (contains "Telemetry request for collector" $line) (contains "could not be processed by VMware Analytics Cloud" $line) (or (contains "[vc_auth_sts]" $line) (contains "[vc_auth_tms]" $line))) (and (eq .app "analytics") (contains "Attempting to read non-existent file: /var/log/vmware/analytics/stage/" $line) (contains "_processed_logs" $line) (contains "Will report the file as empty" $line) (or (contains "/vc_auth_sts_" $line) (contains "/vc_auth_tms_" $line))) (and (eq .app "vsan-health-main") (contains "VsanHttpRequestWrapper::urlopen" $line) (contains "Cannot resolve vmware.com" $line)) (and (eq .app "envoy-main") (contains "sub=filter" $line) (contains "closing connection SSL<" $line)))}}CHECK{{else if or (eq .event_level "ERROR") (eq .event_level "WARN") (and (eq .log_category "alert") (or (eq .http_class "5") (eq .http_class "4") .failure_marker))}}WARN{{else if eq .log_category "change"}}ROUTINE{{else if eq .visibility "detail"}}ROUTINE{{else}}CHECK{{end}}`
+  }
+
+  // Keep existing event types and classify confirmed events if a type is absent.
+  stage.template {
+    source = "event_type"
+    template = `{{$impact := ""}}{{if .priority_impact_marker}}{{$impact = ToLower .priority_impact_marker}}{{end}}{{$warn := ""}}{{if .priority_warning_marker}}{{$warn = ToLower .priority_warning_marker}}{{end}}{{if .event_type}}{{.event_type}}{{else if eq $impact "hostconnectionlostevent"}}esxi_host_connection_lost{{else if or (eq $impact "esx.problem.storage.apd.start") (eq $impact "has entered the all paths down state")}}esxi_storage_apd_started{{else if eq $impact "has been removed or is permanently inaccessible"}}esxi_storage_pdl{{else if contains "uplink redundancy" $warn}}esxi_uplink_redundancy_lost{{else if or (eq $warn "vmrestartedbyhaevent") (contains "vsphere ha restarted" $warn)}}vsphere_ha_vm_restarted{{else if and (eq .app "dnsmasq") (contains "reply error is SERVFAIL" .ops_body)}}dns_servfail{{else if and (eq .app "vpxd-main") (contains "vim.fault.InvalidName" .ops_body) (contains "config.vcls.clusters." .ops_body)}}vcls_setting_query_invalid_name{{end}}`
+  }
+
+  stage.labels {
+    values = {
+      ops_attention = "ops_attention",
+      event_type = "event_type",
+    }
+  }
+
+  // Reclassify routine CDP packet details.
+  stage.match {
+    selector = `{source_kind="virtualization", app="net-cdp", ops_attention="CHECK"} != "[error]" |~ "(net-cdp\\[[0-9]+\\]:\\s+\\[info\\]\\s|Compiled .* by prod_rel_team|Copyright .* by Cisco Systems, Inc\\.|Technical Support: http://www\\.cisco\\.com/techsupport)"`
+
+    stage.static_labels {
+      values = {
+        ops_attention = "ROUTINE",
+      }
+    }
+  }
+
+  // Reclassify the expected WCP vCLS lookup.
+  stage.match {
+    selector = `{source_kind="virtualization", app="vpxd-main", ops_attention="CHECK"} |= "opID=wcp-vCLS-" |= "vim.option.OptionManager.queryView" |= "vim.fault.InvalidName" |= "name = \"config.vcls.clusters.\""`
+
+    stage.static_labels {
+      values = {
+        ops_attention = "ROUTINE",
+      }
+    }
+  }
+}
+
+// Virtualization audit tagging. Existing log content and operational grades stay intact.
+loki.process "virtualization_audit" {
+  forward_to = [loki.write.local.receiver]
+
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="vcenter",app="vpxd"} |= "[vim.event.UserLoginSessionEvent]"`
+    stage.static_labels {
+      values = { audit_type = "auth" }
+    }
+  }
+
+  // These application messages contain an account and a confirmed auth outcome.
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="vcenter",app="ui-main"} |= "SsoAuthenticationHandler" |= "Username=" |= " has clientId=" |~ "(?i)@kckr[.]com"`
+    stage.static_labels {
+      values = { audit_type = "auth" }
+    }
+    stage.template {
+      source = "audit_event"
+      template = "AuthSuccess"
+    }
+  }
+
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="vcenter",app="ssoadminserver"} |= "SessionManagerImpl" |= " logged in successfully." |~ "(?i)Domain: kckr[.]com"`
+    stage.static_labels {
+      values = { audit_type = "auth" }
+    }
+    stage.template {
+      source = "audit_event"
+      template = "AuthSuccess"
+    }
+  }
+
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="vcenter",app="applmgmt-audit"} |= "Session Authentication request for user :" |= "Status : Success" |~ "(?i)@kckr[.]com"`
+    stage.static_labels {
+      values = { audit_type = "auth" }
+    }
+    stage.template {
+      source = "audit_event"
+      template = "AuthSuccess"
+    }
+  }
+
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="vcenter",app="tokenservice"} |= "Authenticated SUBJECT token" |= "principalId={Name:" |~ "(?i)Domain: kckr[.]com"`
+    stage.static_labels {
+      values = { audit_type = "auth" }
+    }
+    stage.template {
+      source = "audit_event"
+      template = "AuthSuccess"
+    }
+  }
+
+  // A SSO request path alone is not evidence of a completed authentication.
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="vcenter",app=~"sts-runtime|sso-tomcat|ssoadminserver"} |~ "(?i)(BadUsernameOrPassword|Authenticated user)" != "GET /websso/" != "POST /websso/"`
+    stage.static_labels {
+      values = { audit_type = "auth" }
+    }
+  }
+
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="vcenter",app=~"sts-runtime|sso-tomcat|ssoadminserver"} |= "AcquireToken" |~ "(?i)(success|succeeded|failed|denied|authenticated)" != "GET /websso/" != "POST /websso/"`
+    stage.static_labels {
+      values = { audit_type = "auth" }
+    }
+  }
+
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="esxi",app="sshd"} |~ "(?i)(Accepted|Failed) .* for (invalid user )?[^ ]+ from [0-9]{1,3}([.][0-9]{1,3}){3}"`
+    stage.static_labels {
+      values = { audit_type = "auth" }
+    }
+  }
+
+  // vpxuser is the vCenter proxy account, not a direct host login.
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="esxi",app="Hostd"} |~ "Event [0-9]+ : User [^ @]+@[0-9]{1,3}([.][0-9]{1,3}){3} logged in" != "User vpxuser@" != "user=vpxuser:"`
+    stage.static_labels {
+      values = { audit_type = "auth" }
+    }
+    stage.template {
+      source = "audit_event"
+      template = "HostdLogin"
+    }
+  }
+
+  // Account-bearing vCenter events only; login and logout are not activities.
+  stage.match {
+    selector = `{source_kind="virtualization",vsphere_role="vcenter",app="vpxd"} |~ "(\\[vim[.]event[.]|Audit)" != "UserLoginSessionEvent" != "UserLogoutSessionEvent" |~ "[A-Za-z0-9_.-]+[\\\\][A-Za-z0-9_.-]+"`
+    stage.static_labels {
+      values = { audit_type = "activity" }
+    }
+  }
+
+  stage.match {
+    selector = `{source_kind="virtualization",audit_type=~"auth|activity"}`
+
+    // Parse the forwarded message, leaving the stored log line untouched.
+    stage.regex {
+      expression = `(?s)^.*?\[nms@32473[^\]]*\]\s+(?P<audit_body>.*)$`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `\[vim[.]event[.](?P<audit_event>[A-Za-z0-9_]+)\]`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `(?i)(?P<audit_event>BadUsernameOrPassword|Authenticated user|AcquireToken)`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `sshd\[[0-9]+\]:\s+(?P<audit_event>Accepted|Failed)\s+`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `\[vim[.]event[.][A-Za-z0-9_]+\]\s+\[[A-Za-z]+\]\s+\[(?P<audit_user>[A-Za-z0-9_.-]+\\[A-Za-z0-9_.-]+)\]`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `(?i)\b(?:user|account)\s+(?P<audit_user>[A-Za-z0-9_.-]+\\[A-Za-z0-9_.-]+)\b`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `(?i)\b(?:Accepted|Failed)\s+[^\r\n]*\bfor\s+(?:invalid user\s+)?(?P<audit_user>[A-Za-z0-9_.\\@-]+)\s+from\s+(?P<audit_ip>[0-9]{1,3}(?:[.][0-9]{1,3}){3})`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `\bUser (?P<audit_user>[A-Za-z0-9_.\\-]+)@(?P<audit_ip>[0-9]{1,3}(?:[.][0-9]{1,3}){3}) logged in\b`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `(?i)(?:Authenticated user|userName|principal|account)[\s=:"']+(?P<audit_user>[A-Za-z0-9_.\\@-]+)`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `(?i)(?:Username=|for user\s*:\s*)(?P<audit_user>[A-Za-z0-9_.-]+@kckr[.]com)\b`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `(?i)\b(?:User\s+|principalId=)\{Name:\s*(?P<audit_name>[A-Za-z0-9_.-]+),\s*Domain:\s*(?P<audit_domain>[A-Za-z0-9_.-]+)\}`
+    }
+    stage.template {
+      source = "audit_user"
+      template = `{{if and .audit_name .audit_domain}}{{.audit_name}}@{{.audit_domain}}{{else if .audit_user}}{{.audit_user}}{{end}}`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `\bUser [A-Za-z0-9_.-]+\\[A-Za-z0-9_.-]+@(?P<audit_ip>[0-9]{1,3}(?:[.][0-9]{1,3}){3})\b`
+    }
+    stage.regex {
+      source = "audit_body"
+      expression = `(?i)(?:from|client(?:_ip)?|remote(?:_address|Addr)?)[=: ]+['"]?(?P<audit_ip>[0-9]{1,3}(?:[.][0-9]{1,3}){3})\b`
+    }
+    stage.template {
+      source = "is_ad_user"
+      template = `{{$u := ToLower (default "" .audit_user)}}{{if or (hasPrefix "kckr\\" $u) (hasSuffix "@kckr.com" $u)}}true{{else}}false{{end}}`
+    }
+    stage.structured_metadata {
+      values = {
+        audit_user = "",
+        audit_ip = "",
+        audit_event = "",
+        is_ad_user = "",
+      }
+    }
+  }
+}

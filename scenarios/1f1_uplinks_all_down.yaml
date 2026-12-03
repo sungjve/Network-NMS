@@ -1,0 +1,11 @@
+name: 1f1_uplinks_all_down
+description: 1F1이 응답하지 않아 업링크 4개가 모두 끊긴 경우. CC1·CC2 쪽 포트 4개와 Port-channel11 로그만 들어온다.
+events:
+  - {at: 0, device_down: {device: 1F1}}
+expect:
+  incidents: 1
+  kinds_statuses: [[device_failure_candidate, open]]
+  bundles:
+    Po11: {peak_state: down, state_now: down, members_down_peak: 4}
+  device_failure_candidates:
+    - {device: 1F1, links_down: 4, links_total: 4, confirmed: false}

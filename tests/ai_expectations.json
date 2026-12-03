@@ -1,0 +1,20 @@
+{
+  "_comment": "Expected operator-facing judgments per synthetic scenario (2026-11-19). Checked by ai_analyze.judge_problems in tests (hand-written answers) and in the real-call trial report (GPT answers).",
+  "cc1_total_down": {
+    "cause_contains": ["CC1"], "cause_contains_any": ["장비"], "cause_not_contains": ["peer-link", "Po1 ", "port-channel1"],
+    "confidence": ["높음"], "undetermined": true,
+    "derived_contains_any": ["peer-link", "피어", "port-channel1(", "port-channel1 ", "Po1 ", "Po1("],
+    "impact_contains_any": ["CC2"], "console_first": "CC1", "no_commands_on": ["CC1"]
+  },
+  "cc1_e1_4_single": {
+    "cause_contains_any": ["E1/4", "Ethernet1/4", "ethernet1/4", "1/4"], "cause_not_contains": ["장비 단위"],
+    "confidence": ["중간", "낮음"],
+    "impact_contains_any": ["이중화"], "impact_not_contains": ["단절", "중단", "전체 장애"]
+  },
+  "1f1_uplinks_all_down": {
+    "cause_contains": ["1F1"], "cause_not_contains": ["port-channel11"],
+    "confidence": ["높음"], "undetermined": true,
+    "derived_contains_any": ["Po11", "port-channel11", "Port-channel11"],
+    "impact_contains_any": ["1F1"], "console_first": "1F1", "no_commands_on": ["1F1"]
+  }
+}

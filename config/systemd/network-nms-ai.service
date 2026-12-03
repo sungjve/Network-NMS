@@ -1,0 +1,17 @@
+[Unit]
+Description=Network NMS GPT incident analysis (--call, user-approved 2026-11-19)
+After=network-nms-incident.service
+
+[Service]
+Type=oneshot
+# Started by network-nms-incident.service (ExecStartPost, --no-block). --call: real OpenAI calls (user approval
+# 2026-11-19 after synthetic trials) for AI-ready pending incidents, max_per_run / daily_max_calls from config/ai.yaml.
+# Without --call the script only writes dry-run payloads to data/ai/dryrun/. OPENAI_API_KEY is read from .env, never logged.
+ExecStart=/usr/bin/python3 /root/Network_NMS/scripts/ai_analyze.py --call
+LogLevelMax=notice
+# max_per_run (2) x timeout_sec (90) + margin; a stuck run must not block the next ones forever
+TimeoutStartSec=300
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/root/Network_NMS/data/incidents /root/Network_NMS/data/ai

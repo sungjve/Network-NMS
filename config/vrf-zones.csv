@@ -1,0 +1,7 @@
+zone,vrf,user_vlans,transit_vlan,asa_nameif,security_level,subnets,source,verified
+Default,default,100;110;120;140;150,210,INSIDE,100,192.168.100.0/24;192.168.110.0/24;192.168.120.0/24;192.168.140.0/24;192.168.150.0/24;192.168.210.0/24,VRF doc 2026-11-25,false
+Dev,DEV,130,213,DEV,50,192.168.130.0/24;192.168.213.0/24,VRF doc 2026-11-25,false
+Guest,GUEST,160,216,GUEST,5,192.168.160.0/24;192.168.216.0/24,VRF doc 2026-11-25,false
+AWS,AWS,200,220,AWS,60,192.168.200.0/24;192.168.220.0/24,VRF doc 2026-11-25,false
+NMS,NMS,255,,NMS,90,192.168.255.0/24,VRF doc 2026-11-25 (transit VLAN not decided),false
+Internet,,,,outside_a;outside_b,0,,VRF doc 2026-11-25 (ASA outside),false

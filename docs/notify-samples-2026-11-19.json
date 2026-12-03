@@ -1,0 +1,344 @@
+{
+  "note": "합성 시나리오. 로컬 가짜 Discord가 받은 요청 본문(= 실제 전송 때 보낼 JSON, dry-run ledger payload와 같은 형식). webhook 토큰은 <token>으로 가림.",
+  "scenarios": {
+    "cc1_e1_4_single": {
+      "dry_run_equals_send": true,
+      "requests": [
+        {
+          "after_sec": 5,
+          "method": "POST",
+          "path": "/api/webhooks/123/<token>?wait=true",
+          "body": {
+            "username": "Network_NMS",
+            "allowed_mentions": {
+              "parse": []
+            },
+            "embeds": [
+              {
+                "title": "[SYNTHETIC] 감지: 이중화 저하 — CC1 Ethernet1/4",
+                "description": "상태 **장애 중** · 장애 시각 2026-11-19 15:15:30 KST",
+                "color": 15105570,
+                "fields": [
+                  {
+                    "name": "영향 대상",
+                    "value": "CC1 Ethernet1/4 — down",
+                    "inline": false
+                  },
+                  {
+                    "name": "토폴로지",
+                    "value": "판정: 이중화 저하\nPo11 vPC11: 최대 down 1/4, 현재 down 1/4",
+                    "inline": false
+                  },
+                  {
+                    "name": "주의",
+                    "value": "임시 토폴로지(verified=false) 기준으로 묶음",
+                    "inline": false
+                  },
+                  {
+                    "name": "AI 분석",
+                    "value": "대기 중 (AI 연결 전)",
+                    "inline": true
+                  },
+                  {
+                    "name": "사건 ID",
+                    "value": "`14e3c3575ff803a21293` (분석 v1)",
+                    "inline": true
+                  },
+                  {
+                    "name": "Grafana",
+                    "value": "[Explore에서 로그 보기](http://192.168.0.8:3000/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22network-loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22expr%22%3A%22%7Bdevice%3D~%5C%22CC1%5C%22%7D%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22network-loki%22%7D%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795068630000%22%2C%22to%22%3A%22now%22%7D%7D%7D&orgId=1)",
+                    "inline": false
+                  }
+                ],
+                "footer": {
+                  "text": "Network_NMS · 자동 복구 없음 · 알림 전용"
+                },
+                "timestamp": "2026-11-19T06:25:31.560508+00:00"
+              }
+            ]
+          }
+        },
+        {
+          "after_sec": 60,
+          "method": "PATCH",
+          "path": "/api/webhooks/123/<token>/messages/msg1",
+          "body": {
+            "username": "Network_NMS",
+            "allowed_mentions": {
+              "parse": []
+            },
+            "embeds": [
+              {
+                "title": "[SYNTHETIC] 복구: 이중화 저하 — CC1 Ethernet1/4",
+                "description": "상태 **복구** · 장애 시각 2026-11-19 15:15:30 KST",
+                "color": 3066993,
+                "fields": [
+                  {
+                    "name": "영향 대상",
+                    "value": "CC1 Ethernet1/4 — 복구",
+                    "inline": false
+                  },
+                  {
+                    "name": "토폴로지",
+                    "value": "판정: 이중화 저하\nPo11 vPC11: 최대 down 1/4, 현재 down 0/4",
+                    "inline": false
+                  },
+                  {
+                    "name": "주의",
+                    "value": "임시 토폴로지(verified=false) 기준으로 묶음",
+                    "inline": false
+                  },
+                  {
+                    "name": "AI 분석",
+                    "value": "대기 중 (AI 연결 전)",
+                    "inline": true
+                  },
+                  {
+                    "name": "사건 ID",
+                    "value": "`14e3c3575ff803a21293` (분석 v1)",
+                    "inline": true
+                  },
+                  {
+                    "name": "Grafana",
+                    "value": "[Explore에서 로그 보기](http://192.168.0.8:3000/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22network-loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22expr%22%3A%22%7Bdevice%3D~%5C%22CC1%5C%22%7D%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22network-loki%22%7D%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795068630000%22%2C%22to%22%3A%22now%22%7D%7D%7D&orgId=1)",
+                    "inline": false
+                  }
+                ],
+                "footer": {
+                  "text": "Network_NMS · 자동 복구 없음 · 알림 전용"
+                },
+                "timestamp": "2026-11-19T06:25:32.077111+00:00"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "1f1_uplinks_partial_then_recovered": {
+      "dry_run_equals_send": true,
+      "requests": [
+        {
+          "after_sec": 10,
+          "method": "POST",
+          "path": "/api/webhooks/123/<token>?wait=true",
+          "body": {
+            "username": "Network_NMS",
+            "allowed_mentions": {
+              "parse": []
+            },
+            "embeds": [
+              {
+                "title": "[SYNTHETIC] 감지: 장비 장애 후보 — 1F1 (미확정)",
+                "description": "상태 **장애 중** · 장애 시각 2026-11-19 15:15:30 KST",
+                "color": 15158332,
+                "fields": [
+                  {
+                    "name": "영향 대상",
+                    "value": "CC1 Ethernet1/4 — down\nCC1 Ethernet1/5 — down\nCC2 Ethernet1/4 — down\nCC1 port-channel11 — down (상태 계산 제외)\nCC2 Ethernet1/5 — down\nCC2 port-channel11 — down (상태 계산 제외)",
+                    "inline": false
+                  },
+                  {
+                    "name": "토폴로지",
+                    "value": "판정: 장비 장애 후보, Port-channel 장애\nPo11 vPC11: 최대 down 4/4, 현재 down 4/4\n장비 장애 후보 1F1: 링크 4/4 down, 현재 4 (미확정)",
+                    "inline": false
+                  },
+                  {
+                    "name": "주의",
+                    "value": "임시 토폴로지(verified=false) 기준으로 묶음",
+                    "inline": false
+                  },
+                  {
+                    "name": "AI 분석",
+                    "value": "대기 중 (AI 연결 전)",
+                    "inline": true
+                  },
+                  {
+                    "name": "사건 ID",
+                    "value": "`fff027a539be7c5ae35d` (분석 v1)",
+                    "inline": true
+                  },
+                  {
+                    "name": "Grafana",
+                    "value": "[Explore에서 로그 보기](http://192.168.0.8:3000/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22network-loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22expr%22%3A%22%7Bdevice%3D~%5C%221F1%7CCC1%7CCC2%5C%22%7D%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22network-loki%22%7D%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795068630000%22%2C%22to%22%3A%22now%22%7D%7D%7D&orgId=1)",
+                    "inline": false
+                  }
+                ],
+                "footer": {
+                  "text": "Network_NMS · 자동 복구 없음 · 알림 전용"
+                },
+                "timestamp": "2026-11-19T06:25:33.285440+00:00"
+              }
+            ]
+          }
+        },
+        {
+          "after_sec": 40,
+          "method": "PATCH",
+          "path": "/api/webhooks/123/<token>/messages/msg1",
+          "body": {
+            "username": "Network_NMS",
+            "allowed_mentions": {
+              "parse": []
+            },
+            "embeds": [
+              {
+                "title": "[SYNTHETIC] 부분 복구: 장비 장애 후보 — 1F1 (미확정)",
+                "description": "상태 **부분 복구** · 장애 시각 2026-11-19 15:15:30 KST",
+                "color": 15844367,
+                "fields": [
+                  {
+                    "name": "영향 대상",
+                    "value": "CC1 Ethernet1/4 — 복구\nCC1 Ethernet1/5 — 복구\nCC2 Ethernet1/4 — down\nCC1 port-channel11 — 복구 (상태 계산 제외)\nCC2 Ethernet1/5 — down\nCC2 port-channel11 — down (상태 계산 제외)",
+                    "inline": false
+                  },
+                  {
+                    "name": "토폴로지",
+                    "value": "판정: 장비 장애 후보, Port-channel 장애\nPo11 vPC11: 최대 down 4/4, 현재 down 2/4\n장비 장애 후보 1F1: 링크 4/4 down, 현재 2 (미확정)",
+                    "inline": false
+                  },
+                  {
+                    "name": "주의",
+                    "value": "임시 토폴로지(verified=false) 기준으로 묶음",
+                    "inline": false
+                  },
+                  {
+                    "name": "AI 분석",
+                    "value": "대기 중 (AI 연결 전)",
+                    "inline": true
+                  },
+                  {
+                    "name": "사건 ID",
+                    "value": "`fff027a539be7c5ae35d` (분석 v1)",
+                    "inline": true
+                  },
+                  {
+                    "name": "Grafana",
+                    "value": "[Explore에서 로그 보기](http://192.168.0.8:3000/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22network-loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22expr%22%3A%22%7Bdevice%3D~%5C%221F1%7CCC1%7CCC2%5C%22%7D%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22network-loki%22%7D%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795068630000%22%2C%22to%22%3A%22now%22%7D%7D%7D&orgId=1)",
+                    "inline": false
+                  }
+                ],
+                "footer": {
+                  "text": "Network_NMS · 자동 복구 없음 · 알림 전용"
+                },
+                "timestamp": "2026-11-19T06:25:33.738205+00:00"
+              }
+            ]
+          }
+        },
+        {
+          "after_sec": 90,
+          "method": "PATCH",
+          "path": "/api/webhooks/123/<token>/messages/msg1",
+          "body": {
+            "username": "Network_NMS",
+            "allowed_mentions": {
+              "parse": []
+            },
+            "embeds": [
+              {
+                "title": "[SYNTHETIC] 복구: 장비 장애 후보 — 1F1 (미확정)",
+                "description": "상태 **복구** · 장애 시각 2026-11-19 15:15:30 KST",
+                "color": 3066993,
+                "fields": [
+                  {
+                    "name": "영향 대상",
+                    "value": "CC1 Ethernet1/4 — 복구\nCC1 Ethernet1/5 — 복구\nCC2 Ethernet1/4 — 복구\nCC1 port-channel11 — 복구 (상태 계산 제외)\nCC2 Ethernet1/5 — 복구\nCC2 port-channel11 — 복구 (상태 계산 제외)",
+                    "inline": false
+                  },
+                  {
+                    "name": "토폴로지",
+                    "value": "판정: 장비 장애 후보, Port-channel 장애\nPo11 vPC11: 최대 down 4/4, 현재 down 0/4\n장비 장애 후보 1F1: 링크 4/4 down, 현재 0 (미확정)",
+                    "inline": false
+                  },
+                  {
+                    "name": "주의",
+                    "value": "임시 토폴로지(verified=false) 기준으로 묶음",
+                    "inline": false
+                  },
+                  {
+                    "name": "AI 분석",
+                    "value": "대기 중 (AI 연결 전)",
+                    "inline": true
+                  },
+                  {
+                    "name": "사건 ID",
+                    "value": "`fff027a539be7c5ae35d` (분석 v2)",
+                    "inline": true
+                  },
+                  {
+                    "name": "Grafana",
+                    "value": "[Explore에서 로그 보기](http://192.168.0.8:3000/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22network-loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22expr%22%3A%22%7Bdevice%3D~%5C%221F1%7CCC1%7CCC2%5C%22%7D%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22network-loki%22%7D%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795068630000%22%2C%22to%22%3A%22now%22%7D%7D%7D&orgId=1)",
+                    "inline": false
+                  }
+                ],
+                "footer": {
+                  "text": "Network_NMS · 자동 복구 없음 · 알림 전용"
+                },
+                "timestamp": "2026-11-19T06:25:34.191665+00:00"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "cc1_total_down": {
+      "dry_run_equals_send": true,
+      "requests": [
+        {
+          "after_sec": 10,
+          "method": "POST",
+          "path": "/api/webhooks/123/<token>?wait=true",
+          "body": {
+            "username": "Network_NMS",
+            "allowed_mentions": {
+              "parse": []
+            },
+            "embeds": [
+              {
+                "title": "[SYNTHETIC] 감지: 장비 장애 후보 — CC1 (미확정)",
+                "description": "상태 **장애 중** · 장애 시각 2026-11-19 15:15:30 KST",
+                "color": 15158332,
+                "fields": [
+                  {
+                    "name": "영향 대상",
+                    "value": "2F1 Ethernet0/1 — down\n1F1 Ethernet0/0 — down\n1F1 Ethernet0/1 — down\n1F2 Ethernet0/0 — down\n1F2 Ethernet0/1 — down\n2F1 Ethernet0/0 — down\n2F2 Ethernet0/0 — down\n2F2 Ethernet0/1 — down\n외 12개",
+                    "inline": false
+                  },
+                  {
+                    "name": "토폴로지",
+                    "value": "판정: 장비 장애 후보, vPC Peer-link 장애, 이중화 저하\nPo11 vPC11: 최대 down 2/4, 현재 down 2/4\nPo12 vPC12: 최대 down 2/4, 현재 down 2/4\nPo13 vPC13: 최대 down 2/4, 현재 down 2/4\nPo14 vPC14: 최대 down 2/4, 현재 down 2/4\n장비 장애 후보 CC1: 링크 19/19 down, 현재 19 (미확정)",
+                    "inline": false
+                  },
+                  {
+                    "name": "주의",
+                    "value": "임시 토폴로지(verified=false) 기준으로 묶음\n실기 확인 전 로그 형식 포함",
+                    "inline": false
+                  },
+                  {
+                    "name": "AI 분석",
+                    "value": "대기 중 (AI 연결 전)",
+                    "inline": true
+                  },
+                  {
+                    "name": "사건 ID",
+                    "value": "`02c4a8d7ac7d8bf68255` (분석 v1)",
+                    "inline": true
+                  },
+                  {
+                    "name": "Grafana",
+                    "value": "[Explore에서 로그 보기](http://192.168.0.8:3000/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22network-loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22expr%22%3A%22%7Bdevice%3D~%5C%221F1%7C1F2%7C2F1%7C2F2%7C3F1%7C3F2%7CASAv11%7CASAv12%7CCC1%7CCC2%7CSRV1%7CSRV2%5C%22%7D%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22network-loki%22%7D%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795068630000%22%2C%22to%22%3A%22now%22%7D%7D%7D&orgId=1)",
+                    "inline": false
+                  }
+                ],
+                "footer": {
+                  "text": "Network_NMS · 자동 복구 없음 · 알림 전용"
+                },
+                "timestamp": "2026-11-19T06:25:35.307538+00:00"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

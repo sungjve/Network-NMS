@@ -1,0 +1,14 @@
+# GPT analysis worker settings (scripts/ai_analyze.py). No secrets here: the key is read only from
+# OPENAI_API_KEY (.env). Real calls need --call in the unit AND a model name below (user decision).
+model: "gpt-5.5-2026-04-23"   # user budget ~$10 per 100 calls (2026-11-19); dated snapshot = no silent upgrade
+api_url: "https://api.openai.com/v1/chat/completions"
+timeout_sec: 90                # 2026-11-19 trial: CC1 total down (~3.6k in, ~2k out) took >30 s
+max_output_tokens: 3000       # includes hidden reasoning tokens; worst case ~$0.11/call at $5/$30 per 1M
+daily_max_calls: 50            # counted per KST day over all attempts
+max_per_run: 2                 # incidents analysed per run (the worker runs after every 5-second build)
+max_payload_chars: 12000       # payload size cap; EEM output, EEM items, topology, logs (min 10), targets are cut in that order
+max_log_lines: 40
+reasoning_effort: "low"        # gpt-5.x reasoning models; "" = omit the parameter
+# Loki push for source_kind=incident_summary. Loki is not published on the host; use the container IP
+# (docker inspect network-nms-loki-1). Empty = no push. See INTEGRATION_CHECKLIST.md N-7.
+loki_push_url: "http://172.18.0.2:3100/loki/api/v1/push"

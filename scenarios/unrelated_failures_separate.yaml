@@ -1,0 +1,12 @@
+name: unrelated_failures_separate
+description: 같은 시각에 CC1 E1/4(1F1, Po11)와 CC2 E1/15(3F2, Po16)가 끊긴다. 같은 링크·bundle·장비 후보 관계가 없으므로 별도 사건 2건이다.
+events:
+  - {at: 0, port_down: {device: CC1, port: E1/4}}
+  - {at: 0, port_down: {device: CC2, port: E1/15}}
+expect:
+  incidents: 2
+  kinds_statuses: [[redundancy_degraded, open], [redundancy_degraded, open]]
+  bundles:
+    Po11: {members_down_peak: 1}
+    Po16: {members_down_peak: 1}
+  device_failure_candidates: []

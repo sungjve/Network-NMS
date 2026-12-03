@@ -1,0 +1,863 @@
+{
+  "uid": "nms-device",
+  "title": "NMS 2. 장비 상세",
+  "description": "장비 한 대의 인터페이스 요약·트래픽·CPU·메모리·포트 상태·오류·최근 로그. 위 '장비'에서 고른다.",
+  "tags": [
+    "nms"
+  ],
+  "timezone": "Asia/Seoul",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "nms"
+      ],
+      "asDropdown": true,
+      "title": "NMS 대시보드",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "environment",
+        "label": "환경",
+        "query": "network,synthetic",
+        "current": {
+          "selected": true,
+          "text": "network",
+          "value": "network"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "network",
+            "value": "network"
+          },
+          {
+            "selected": false,
+            "text": "synthetic",
+            "value": "synthetic"
+          }
+        ],
+        "description": "network: 실제 장비(Loki source_kind=network, InfluxDB network-snmp). synthetic: 합성 시나리오(source_kind=synthetic, nms_synthetic)."
+      },
+      {
+        "type": "query",
+        "name": "device",
+        "label": "장비(SNMP)",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "network-influxdb"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nschema.tagValues(bucket: bucket, tag: \"device\", predicate: (r) => r._measurement == \"snmp_interface\", start: -30d)",
+        "definition": "import \"influxdata/influxdb/schema\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nschema.tagValues(bucket: bucket, tag: \"device\", predicate: (r) => r._measurement == \"snmp_interface\", start: -30d)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "query",
+        "name": "interface",
+        "label": "인터페이스",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "network-influxdb"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nschema.tagValues(bucket: bucket, tag: \"ifName\", predicate: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\", start: -30d)",
+        "definition": "import \"influxdata/influxdb/schema\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nschema.tagValues(bucket: bucket, tag: \"ifName\", predicate: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\", start: -30d)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "인터페이스 요약",
+      "description": "마지막 SNMP 표본 기준. 사용 중 = 운영 상태 up, 다운 = 켜 두었지만 연결 안 된 포트(대부분 미사용 포트), shutdown = 관리자가 끈 포트.",
+      "gridPos": {
+        "h": 6,
+        "w": 7,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "SNMP 데이터 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "total"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "전체"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "up"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "사용 중"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "down"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "다운"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "admin"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "shutdown"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5a5a5a"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "orientation": "vertical",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nfrom(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and (r._field == \"ifAdminStatus\" or r._field == \"ifOperStatus\"))\n  |> group(columns: [\"ifName\", \"_field\"])\n  |> last()\n  |> group()\n  |> pivot(rowKey: [\"ifName\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.ifAdminStatus and exists r.ifOperStatus)\n  |> map(fn: (r) => ({k: \"x\", total: 1, up: if r.ifOperStatus == 1 then 1 else 0,\n       down: if r.ifAdminStatus == 1 and r.ifOperStatus != 1 then 1 else 0, admin: if r.ifAdminStatus == 2 then 1 else 0}))\n  |> group(columns: [\"k\"])\n  |> reduce(identity: {total: 0, up: 0, down: 0, admin: 0}, fn: (r, accumulator) => ({total: accumulator.total + r.total,\n       up: accumulator.up + r.up, down: accumulator.down + r.down, admin: accumulator.admin + r.admin}))\n  |> group()\n  |> keep(columns: [\"total\", \"up\", \"down\", \"admin\"])\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "total": 0,
+              "up": 1,
+              "down": 2,
+              "admin": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "트래픽이 큰 포트 (현재 처리량 / 기간 누적량)",
+      "description": "물리 포트 8개, 현재 처리량(마지막 표본 bps) 큰 순서. 누적량 = 대시보드 기간 동안 오간 바이트. NX-OS는 ÷2^32 보정값. 사용률 = 수신·송신 중 큰 쪽 ÷ 링크 속도(ifHighSpeed, 2026-11-26부터 수집). IOS(IOL) 포트는 장비가 10 Mbps로 보고한다.",
+      "gridPos": {
+        "h": 6,
+        "w": 10,
+        "x": 7,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "처리량 표본 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "현재 수신"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bps"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "현재 송신"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bps"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "누적 수신"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decbytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "누적 송신"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decbytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사용률"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 50
+                    },
+                    {
+                      "color": "red",
+                      "value": 80
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "-1": {
+                        "text": "속도 없음",
+                        "color": "#5a5a5a",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "링크 속도"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "Mbits"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\ndata = from(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and (r._field == \"ifHCInOctets\" or r._field == \"ifHCOutOctets\"))\n  |> filter(fn: (r) => r.ifName =~ /^(Et|Eth|Ethernet|Gi|GigabitEthernet)[0-9]/)\n  |> duplicate(column: \"_value\", as: \"raw\")\n  |> difference(keepFirst: false)\n  |> map(fn: (r) => ({r with _value: if \"${environment}\" == \"network\" and (r.device == \"CC1\" or r.device == \"CC2\" or r.device == \"SRV1\" or r.device == \"SRV2\") and r._value > 0 and r._value % 4294967296 == 0 then r._value / 4294967296 else r._value}))\n  |> elapsed(unit: 1s)\n  |> filter(fn: (r) => r.raw < 9223372036854775807 and r._value >= 0 and (r._value == 0 or r._value % 4294967296 != 0) and r.elapsed > 0)\n  |> map(fn: (r) => ({r with bytes: float(v: r._value), bps: float(v: r._value) * 8.0 / float(v: r.elapsed)}))\n  |> reduce(identity: {bytes: 0.0, bps: 0.0}, fn: (r, accumulator) => ({bytes: accumulator.bytes + r.bytes, bps: r.bps}))\n  |> group()\n  |> map(fn: (r) => ({port: r.ifName, dir: if r._field == \"ifHCInOctets\" then \"in\" else \"out\", bytes: r.bytes, bps: r.bps}))\na = data |> map(fn: (r) => ({port: r.port, _field: \"bps_\" + r.dir, _value: r.bps}))\nb = data |> map(fn: (r) => ({port: r.port, _field: \"bytes_\" + r.dir, _value: r.bytes}))\nd = from(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and r._field == \"ifHighSpeed\")\n  |> group(columns: [\"ifName\"])\n  |> last()\n  |> group()\n  |> map(fn: (r) => ({port: r.ifName, _field: \"speed\", _value: float(v: r._value)}))\nunion(tables: [a, b, d])\n  |> group()\n  |> pivot(rowKey: [\"port\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({r with util: if exists r.speed and r.speed > 0.0 then (if exists r.bps_in and exists r.bps_out and r.bps_out > r.bps_in then r.bps_out else if exists r.bps_in then r.bps_in else if exists r.bps_out then r.bps_out else 0.0) / (r.speed * 1000000.0) * 100.0 else -1.0}))\n  |> map(fn: (r) => ({r with now_total: (if exists r.bps_in then r.bps_in else 0.0) + (if exists r.bps_out then r.bps_out else 0.0)}))\n  |> sort(columns: [\"now_total\"], desc: true)\n  |> limit(n: 8)\n  |> keep(columns: [\"port\", \"bps_in\", \"bps_out\", \"util\", \"speed\", \"bytes_in\", \"bytes_out\"])\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "speed": true
+            },
+            "indexByName": {
+              "port": 0,
+              "bps_in": 1,
+              "bps_out": 2,
+              "util": 3,
+              "bytes_in": 4,
+              "bytes_out": 5
+            },
+            "renameByName": {
+              "port": "포트",
+              "bps_in": "현재 수신",
+              "bps_out": "현재 송신",
+              "util": "사용률",
+              "bytes_in": "누적 수신",
+              "bytes_out": "누적 송신"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "CPU·메모리",
+      "description": "현재값(블록)과 기간 추이(배경 선). CPU 1분 평균, 메모리 사용률. 70% 주황, 90% 빨강. NX-OS·ASA는 CISCO-PROCESS-MIB, 메모리는 NX-OS cpmCPUMemory, ASA System memory 풀. IOS(IOL)는 OLD-CISCO-CPU-MIB만 응답하고 메모리 MIB는 응답하지 않는다(2026-11-23).",
+      "gridPos": {
+        "h": 6,
+        "w": 7,
+        "x": 17,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "noValue": "CPU·메모리 표본 없음(이 장비·기간)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "area",
+        "orientation": "vertical",
+        "justifyMode": "center"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\ncpu = from(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.device == \"${device}\" and (r._measurement == \"snmp_system\" or r._measurement == \"snmp_resource\") and r._field == \"cpu_1min\")\n  |> group(columns: [\"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), _field: \"CPU 1분 평균\"}))\nmem = from(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.device == \"${device}\" and (r._measurement == \"snmp_resource\" or (r._measurement == \"snmp_mempool\" and r.pool =~ /System memory/)) and (r._field == \"mem_used\" or r._field == \"mem_free\"))\n  |> group(columns: [\"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.mem_used and exists r.mem_free and r.mem_used + r.mem_free > 0.0)\n  |> map(fn: (r) => ({_time: r._time, _value: r.mem_used / (r.mem_used + r.mem_free) * 100.0, _field: \"메모리 사용률\"}))\nunion(tables: [cpu, mem])\n  |> group(columns: [\"_field\"])\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "장비 전체 처리량",
+      "description": "물리 포트 bps의 합(수신·송신). Port-channel·SVI는 겹쳐 세지 않도록 뺀다. 2분 넘게 표본이 없으면 선을 끊는다.",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "displayName": "${__field.labels.series}",
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "insertNulls": 120000,
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "noValue": "bps 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "수신(in)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "송신(out)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nfrom(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and (r._field == \"ifHCInOctets\" or r._field == \"ifHCOutOctets\"))\n  |> filter(fn: (r) => r.ifName =~ /^(Et|Eth|Ethernet|Gi|GigabitEthernet)[0-9]/)\n  |> duplicate(column: \"_value\", as: \"raw\")\n  |> difference(keepFirst: false)\n  |> map(fn: (r) => ({r with _value: if \"${environment}\" == \"network\" and (r.device == \"CC1\" or r.device == \"CC2\" or r.device == \"SRV1\" or r.device == \"SRV2\") and r._value > 0 and r._value % 4294967296 == 0 then r._value / 4294967296 else r._value}))\n  |> elapsed(unit: 1s)\n  |> filter(fn: (r) => r.raw < 9223372036854775807 and r._value >= 0 and (r._value == 0 or r._value % 4294967296 != 0) and r.elapsed > 0)\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 8.0 / float(v: r.elapsed)}))\n  |> keep(columns: [\"_time\", \"_value\", \"_field\", \"ifName\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> group(columns: [\"_field\", \"_time\"])\n  |> sum()\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, series: if r._field == \"ifHCInOctets\" then \"수신(in)\" else \"송신(out)\"}))\n  |> group(columns: [\"series\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      },
+      "interval": "1m"
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "인터페이스 상태",
+      "description": "운영 상태만(마지막 SNMP 표본). up 초록, down 회색(연결 안 됨), shutdown 어두운 회색(관리자가 끈 포트). down이 위로 온다.",
+      "gridPos": {
+        "h": 11,
+        "w": 6,
+        "x": 0,
+        "y": 13
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "SNMP 데이터 없음(이 장비·기간)"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "운영 상태"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "up",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "2": {
+                        "text": "down",
+                        "color": "#8e8e8e",
+                        "index": 1
+                      },
+                      "0": {
+                        "text": "shutdown",
+                        "color": "#5a5a5a",
+                        "index": 2
+                      },
+                      "7": {
+                        "text": "lowerLayerDown",
+                        "color": "#8e8e8e",
+                        "index": 3
+                      },
+                      "-1": {
+                        "text": "상태 없음",
+                        "color": "#5a5a5a",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nfrom(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and r.ifName =~ /^${interface:regex}$/ and (r._field == \"ifAdminStatus\" or r._field == \"ifOperStatus\"))\n  |> group(columns: [\"ifName\", \"_field\"])\n  |> last()\n  |> map(fn: (r) => ({ifName: r.ifName, _field: r._field, _value: r._value}))\n  |> group()\n  |> pivot(rowKey: [\"ifName\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({ifName: r.ifName, state: if exists r.ifAdminStatus and r.ifAdminStatus == 2 then 0 else if exists r.ifOperStatus then r.ifOperStatus else -1}))\n  |> sort(columns: [\"state\", \"ifName\"])\n  |> rename(columns: {ifName: \"인터페이스\", state: \"운영 상태\"})\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "포트별 트래픽 (bps)",
+      "description": "위 '인터페이스'에서 볼 포트를 고른다(여러 개 가능). 오른쪽 범례에서 포트 이름을 누르면 그 포트만, Ctrl(⌘)+클릭으로 여러 개를 본다. NX-OS(CC·SRV)는 ÷2^32 보정. counter_invalid·counter_suspect·리셋 표본은 빈칸(카운터 판정은 NMS 4).",
+      "gridPos": {
+        "h": 11,
+        "w": 18,
+        "x": 6,
+        "y": 13
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "custom": {
+            "insertNulls": 120000,
+            "spanNulls": false,
+            "showPoints": "never",
+            "lineWidth": 1
+          },
+          "noValue": "bps 없음 — SNMP 표본 없음 또는 전부 신뢰 불가(NMS 4 카운터 상태 참고)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nfrom(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and r.ifName =~ /^${interface:regex}$/ and (r._field == \"ifHCInOctets\" or r._field == \"ifHCOutOctets\"))\n  |> duplicate(column: \"_value\", as: \"raw\")\n  |> difference(keepFirst: false)\n  |> map(fn: (r) => ({r with _value: if \"${environment}\" == \"network\" and (r.device == \"CC1\" or r.device == \"CC2\" or r.device == \"SRV1\" or r.device == \"SRV2\") and r._value > 0 and r._value % 4294967296 == 0 then r._value / 4294967296 else r._value}))\n  |> elapsed(unit: 1s)\n  |> filter(fn: (r) => r.raw < 9223372036854775807 and r._value >= 0 and (r._value == 0 or r._value % 4294967296 != 0) and r.elapsed > 0)\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 8.0 / float(v: r.elapsed), series: r.ifName + (if r._field == \"ifHCInOctets\" then \" in\" else \" out\")}))\n  |> group(columns: [\"series\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "오류·드롭이 늘어난 포트",
+      "description": "이 기간 ifIn/OutErrors·ifIn/OutDiscards 증가량(포트마다 한 줄). 늘어난 포트가 없으면 비어 있다. 한 폴링(30초)에 100만 넘게 늘면 카운터 이상으로 보고 뺀다. 추이는 NMS 4.",
+      "gridPos": {
+        "h": 5,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "이 기간 오류·드롭이 늘어난 포트 없음 (SNMP 표본 자체가 없어도 비어 보임: 인터페이스 요약 확인)"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "수신.*|송신.*|합계"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nfrom(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and r.ifName =~ /^${interface:regex}$/ and (r._field == \"ifInErrors\" or r._field == \"ifOutErrors\" or r._field == \"ifInDiscards\" or r._field == \"ifOutDiscards\"))\n  |> difference(nonNegative: true, keepFirst: false)\n  |> filter(fn: (r) => r._value < 1000000)\n  |> sum()\n  |> group()\n  |> map(fn: (r) => ({ifName: r.ifName, _field: r._field, _value: r._value}))\n  |> pivot(rowKey: [\"ifName\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({r with total: (if exists r.ifInErrors then r.ifInErrors else 0) + (if exists r.ifOutErrors then r.ifOutErrors else 0) + (if exists r.ifInDiscards then r.ifInDiscards else 0) + (if exists r.ifOutDiscards then r.ifOutDiscards else 0)}))\n  |> filter(fn: (r) => r.total > 0)\n  |> sort(columns: [\"total\"], desc: true)\n  |> rename(columns: {ifName: \"포트\", ifInErrors: \"수신 오류\", ifOutErrors: \"송신 오류\", ifInDiscards: \"수신 드롭\", ifOutDiscards: \"송신 드롭\", total: \"합계\"})\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      }
+    },
+    {
+      "id": 8,
+      "type": "logs",
+      "title": "이 장비의 최근 로그",
+      "description": "최신이 위. 시각은 서버 수신 시각(KST). 왼쪽 색 = 심각도(빨강 critical·error, 주황 warning, 초록 info, 보라 ASA 차단). 장비 라벨이 SNMP 장비 이름과 같아야 나온다(체크리스트 R-6). 장비 이름 라벨 전(2026-11-21)의 IP 라벨 로그도 inventory로 이름을 붙여 찾는다.",
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 29
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "이 장비의 로그 없음(이 기간)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"$environment\"} | label_format device=`{{ if eq .device \"127.0.0.1\" }}server-test{{ else }}{{ if eq .device \"192.168.255.101\" }}1F1{{ else }}{{ if eq .device \"192.168.255.102\" }}1F2{{ else }}{{ if eq .device \"192.168.255.103\" }}2F1{{ else }}{{ if eq .device \"192.168.255.104\" }}2F2{{ else }}{{ if eq .device \"192.168.255.105\" }}3F1{{ else }}{{ if eq .device \"192.168.255.106\" }}3F2{{ else }}{{ if eq .device \"192.168.255.11\" }}WAN1{{ else }}{{ if eq .device \"192.168.255.12\" }}WAN2{{ else }}{{ if eq .device \"192.168.255.2\" }}CC1{{ else }}{{ if eq .device \"192.168.255.21\" }}ASAv11{{ else }}{{ if eq .device \"192.168.255.22\" }}ASAv12{{ else }}{{ if eq .device \"192.168.255.3\" }}CC2{{ else }}{{ if eq .device \"192.168.255.31\" }}SRV1{{ else }}{{ if eq .device \"192.168.255.32\" }}SRV2{{ else }}{{ .device }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}` | device=\"$device\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | line_format `{{ regexReplaceAll \"^.*(%[A-Z][A-Z0-9_]*-[0-7]-)\" __line__ \"${1}\" }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 300
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      }
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

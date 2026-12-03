@@ -1,0 +1,10 @@
+name: cc1_e1_4_single
+description: CC1 Ethernet1/4(1F1 e0/0 쪽 링크) 물리 포트 단일 Down. CC1 로그만 들어온다.
+events:
+  - {at: 0, port_down: {device: CC1, port: E1/4}}
+expect:
+  incidents: 1
+  kinds_statuses: [[redundancy_degraded, open]]
+  bundles:
+    Po11: {peak_state: redundancy_degraded, members_down_peak: 1, members_total: 4}
+  device_failure_candidates: []

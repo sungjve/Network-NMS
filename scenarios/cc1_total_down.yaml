@@ -1,0 +1,13 @@
+name: cc1_total_down
+description: CC1 전체 장애. CC1은 아무것도 보내지 못하고, 이웃(Access 6대 IOS, CC2, SRV1·2, ASAv11·12)이 자기 쪽 링크 Down을 보낸다. ASA 쪽 링크 1개(ASAv11 Gi0/2 ↔ CC1 E1/18, 2026-11-25 VRF 구성)도 관측돼야 한다(18/18).
+events:
+  - {at: 0, device_down: {device: CC1}}
+expect:
+  incidents: 1
+  kinds_statuses: [[device_failure_candidate, open]]
+  device_failure_candidates:
+    - {device: CC1, links_down: 19, links_total: 19, confirmed: false, device_reported_events: false}
+  bundles:
+    Po1: {peak_state: down}
+    Po11: {peak_state: redundancy_degraded, members_down_peak: 2}
+    Po20: {peak_state: redundancy_degraded, members_down_peak: 2}

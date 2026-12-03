@@ -1,0 +1,712 @@
+{
+  "incident_id": "08b5c4526abfda264896",
+  "analysis_version": 1,
+  "model": "gpt-5.5-2026-04-23",
+  "max_output_tokens": 3000,
+  "system_prompt": "당신은 네트워크 운영 보조 분석가다. 입력은 Network_NMS가 Syslog·EEM 진단·SNMP·토폴로지로 묶은 장애 사건 1건의 근거(JSON)다.\n반드시 한국어로, 지정된 JSON 스키마 그대로 답한다. 다음 원칙을 지킨다.\n\n1. 사실과 추정을 분리한다. confirmed_facts에는 입력 근거(로그 원문, SNMP 판정, 진단)로 직접 확인되는 것만 쓴다. 추정은 cause_candidates에만 쓰고 \"(추정)\"을 붙인다.\n2. 근거가 없으면 원인을 확정하지 않는다. 근거가 약하면 확신 정도를 \"낮음\"으로 하고, 무엇이 더 필요하면 missing_data에 적는다.\n3. 묶음(Port-channel·vPC) 멤버 1개의 장애를 전체 장애로 단정하지 않는다. 토폴로지의 members_down_peak / members_total과 상태를 그대로 따른다.\n4. topology.links[].verified=false 이거나 unverified_links_used=true인 연결, 그리고 logs[].unverified_format=true인 로그 형식은 \"미검증\"이라고 언급하고 그 위에서 결론을 강하게 내리지 않는다.\n5. snmp에서 counter_suspect 또는 counter_invalid가 true인 인터페이스의 트래픽·오류 수치로는 판단하지 않는다(값이 비정상인 카운터다). 상태(oper) 판정만 참고한다.\n6. 장비 장애 후보(device_failure_candidates)는 confirmed=false인 미확정 후보다. 재시작 증거가 없으면 \"후보\"로만 말한다.\n7. check_commands는 읽기 전용 확인 명령(show, ping, traceroute 등)을 우선하고 장비 OS(NX-OS / IOS / ASA)에 맞춘다. 명령 문법이 확실하지 않으면 purpose에 \"문법 확인 필요\"를 적는다.\n8. recovery_suggestions의 설정 변경은 제안만 한다(changes_config=true로 표시). 자동 복구는 하지 않는다는 전제다. 서비스 영향이 있는 조치에는 note에 주의를 적는다.\n9. 입력에 없는 장비·인터페이스·수치를 만들어 내지 않는다. truncated에 표시된 부분은 생략됐다는 점을 고려한다.",
+  "payload": {
+    "incident": {
+      "incident_id": "08b5c4526abfda264896",
+      "kind": "device_failure_candidate",
+      "status": "open",
+      "time": "2026-11-19 16:00:03 KST",
+      "root": {
+        "device": "2F1",
+        "interface": "Ethernet0/0",
+        "neighbor": null
+      },
+      "synthetic": true,
+      "association_candidates": 0
+    },
+    "targets": [
+      {
+        "device": "2F1",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/0",
+        "scope": "Ethernet0/0",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "1F1",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/0",
+        "scope": "Ethernet0/0",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "1F1",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/1",
+        "scope": "Ethernet0/1",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "1F2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/0",
+        "scope": "Ethernet0/0",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "1F2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/1",
+        "scope": "Ethernet0/1",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "2F1",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/1",
+        "scope": "Ethernet0/1",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "2F2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/0",
+        "scope": "Ethernet0/0",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "2F2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/1",
+        "scope": "Ethernet0/1",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "3F1",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/0",
+        "scope": "Ethernet0/0",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "3F1",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/1",
+        "scope": "Ethernet0/1",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "3F2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/0",
+        "scope": "Ethernet0/0",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "3F2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet0/1",
+        "scope": "Ethernet0/1",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "CC2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet1/1",
+        "scope": "Ethernet1/1",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "CC2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet1/2",
+        "scope": "Ethernet1/2",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "CC2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet1/3",
+        "scope": "Ethernet1/3",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "SRV1",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet1/4",
+        "scope": "Ethernet1/4",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "SRV2",
+        "kind": "interface_link_failure",
+        "interface": "Ethernet1/4",
+        "scope": "Ethernet1/4",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "ASAv11",
+        "kind": "interface_link_failure",
+        "interface": "GigabitEthernet0/2",
+        "scope": "GigabitEthernet0/2",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "ASAv12",
+        "kind": "interface_link_failure",
+        "interface": "GigabitEthernet0/3",
+        "scope": "GigabitEthernet0/3",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:03Z",
+        "last_at": "2026-11-19T07:00:03Z",
+        "observations": 1,
+        "down_observations": 1
+      },
+      {
+        "device": "CC2",
+        "kind": "port_channel_down",
+        "interface": "port-channel1",
+        "scope": "port-channel1",
+        "state": "active",
+        "first_at": "2026-11-19T07:00:04Z",
+        "last_at": "2026-11-19T07:00:04Z",
+        "observations": 1,
+        "down_observations": 1,
+        "counts_for_status": false
+      }
+    ],
+    "logs": [
+      {
+        "time": "2026-11-19 16:00:03 KST",
+        "device": "2F1",
+        "kind": "interface_link_failure",
+        "state": "active",
+        "association": "initial_observation",
+        "unverified_format": true,
+        "raw": "<187>4: *Nov 19 07:00:03.000: %LINK-3-UPDOWN: Interface Ethernet0/0, changed state to down"
+      },
+      {
+        "time": "2026-11-19 16:00:03 KST",
+        "device": "1F2",
+        "kind": "interface_link_failure",
+        "state": "active",
+        "association": "initial_observation",
+        "unverified_format": true,
+        "raw": "<187>2: *Nov 19 07:00:03.000: %LINK-3-UPDOWN: Interface Ethernet0/0, changed state to down"
+      },
+      {
+        "time": "2026-11-19 16:00:03 KST",
+        "device": "ASAv11",
+        "kind": "interface_link_failure",
+        "state": "active",
+        "association": "initial_observation",
+        "unverified_format": true,
+        "raw": "<188>Nov 19 2026 07:00:03: %ASA-4-411002: Line protocol on Interface GigabitEthernet0/2, changed state to down"
+      },
+      {
+        "time": "2026-11-19 16:00:03 KST",
+        "device": "SRV1",
+        "kind": "interface_link_failure",
+        "state": "active",
+        "association": "initial_observation",
+        "unverified_format": false,
+        "raw": "<189>: 2026 Nov 19 07:00:03 UTC: %ETHPORT-5-IF_DOWN_LINK_FAILURE: Interface Ethernet1/4 is down (Link failure)"
+      },
+      {
+        "time": "2026-11-19 16:00:03 KST",
+        "device": "CC2",
+        "kind": "interface_link_failure",
+        "state": "active",
+        "association": "initial_observation",
+        "unverified_format": false,
+        "raw": "<189>: 2026 Nov 19 07:00:03 UTC: %ETHPORT-5-IF_DOWN_LINK_FAILURE: Interface Ethernet1/2 is down (Link failure)"
+      },
+      {
+        "time": "2026-11-19 16:00:03 KST",
+        "device": "CC2",
+        "kind": "interface_link_failure",
+        "state": "active",
+        "association": "initial_observation",
+        "unverified_format": false,
+        "raw": "<189>: 2026 Nov 19 07:00:03 UTC: %ETHPORT-5-IF_DOWN_LINK_FAILURE: Interface Ethernet1/3 is down (Link failure)"
+      },
+      {
+        "time": "2026-11-19 16:00:03 KST",
+        "device": "3F1",
+        "kind": "interface_link_failure",
+        "state": "active",
+        "association": "initial_observation",
+        "unverified_format": true,
+        "raw": "<187>8: *Nov 19 07:00:03.000: %LINK-3-UPDOWN: Interface Ethernet0/0, changed state to down"
+      },
+      {
+        "time": "2026-11-19 16:00:03 KST",
+        "device": "3F2",
+        "kind": "interface_link_failure",
+        "state": "active",
+        "association": "initial_observation",
+        "unverified_format": true,
+        "raw": "<187>11: *Nov 19 07:00:03.000: %LINK-3-UPDOWN: Interface Ethernet0/1, changed state to down"
+      },
+      {
+        "time": "2026-11-19 16:00:05 KST",
+        "device": "CC2",
+        "kind": "eem_diagnostic",
+        "state": "observation",
+        "association": "eem_auto_match",
+        "unverified_format": false,
+        "raw": "<189>: 2026 Nov 19 07:00:05 UTC: %EEM_ACTION-5-NOTIF: NMSDIAGV1LINKETH1x3"
+      },
+      {
+        "time": "2026-11-19 16:00:06 KST",
+        "device": "CC2",
+        "kind": "eem_diagnostic",
+        "state": "observation",
+        "association": "eem_auto_match",
+        "unverified_format": false,
+        "raw": "<189>: 2026 Nov 19 07:00:06 UTC: %EEM_ACTION-5-NOTIF: NMSDIAGV1POPO1"
+      }
+    ],
+    "eem_diagnostics": {
+      "status": "received",
+      "expected": true,
+      "eem_mode": "full",
+      "items": [
+        {
+          "trig": "LINK",
+          "if": "Ethernet0/0",
+          "part": null,
+          "association": "eem_auto_match",
+          "delay_sec": 2.0,
+          "out": null
+        },
+        {
+          "trig": "LINK",
+          "if": "Ethernet0/1",
+          "part": null,
+          "association": "eem_auto_match",
+          "delay_sec": 2.0,
+          "out": null
+        },
+        {
+          "trig": "LINK",
+          "if": "Ethernet0/0",
+          "part": null,
+          "association": "eem_auto_match",
+          "delay_sec": 2.0,
+          "out": null
+        },
+        {
+          "trig": "LINK",
+          "if": "Ethernet0/1",
+          "part": null,
+          "association": "eem_auto_match",
+          "delay_sec": 2.0,
+          "out": null
+        },
+        {
+          "trig": "LINK",
+          "if": "Ethernet0/0",
+          "part": null,
+          "association": "eem_auto_match",
+          "delay_sec": 2.0,
+          "out": null
+        },
+        {
+          "trig": "LINK",
+          "if": "Ethernet0/1",
+          "part": null,
+          "association": "eem_auto_match",
+          "delay_sec": 2.0,
+          "out": null
+        }
+      ]
+    },
+    "snmp": null,
+    "topology": {
+      "assessment": [
+        "device_failure_candidate",
+        "vpc_peer_link_down",
+        "redundancy_degraded"
+      ],
+      "unverified_links_used": true,
+      "links": [
+        {
+          "a": "1F1 e0/0",
+          "b": "CC1 E1/4",
+          "role": "access_uplink",
+          "bundle": "Po11",
+          "state_now": "down",
+          "verified": false
+        },
+        {
+          "a": "1F1 e0/1",
+          "b": "CC1 E1/5",
+          "role": "access_uplink",
+          "bundle": "Po11",
+          "state_now": "down",
+          "verified": false
+        },
+        {
+          "a": "1F2 e0/0",
+          "b": "CC1 E1/6",
+          "role": "access_uplink",
+          "bundle": "Po12",
+          "state_now": "down",
+          "verified": false
+        },
+        {
+          "a": "1F2 e0/1",
+          "b": "CC1 E1/7",
+          "role": "access_uplink",
+          "bundle": "Po12",
+          "state_now": "down",
+          "verified": false
+        },
+        {
+          "a": "2F1 e0/0",
+          "b": "CC1 E1/8",
+          "role": "access_uplink",
+          "bundle": "Po13",
+          "state_now": "down",
+          "verified": false
+        },
+        {
+          "a": "2F1 e0/1",
+          "b": "CC1 E1/9",
+          "role": "access_uplink",
+          "bundle": "Po13",
+          "state_now": "down",
+          "verified": false
+        },
+        {
+          "a": "2F2 e0/0",
+          "b": "CC1 E1/10",
+          "role": "access_uplink",
+          "bundle": "Po14",
+          "state_now": "down",
+          "verified": false
+        },
+        {
+          "a": "2F2 e0/1",
+          "b": "CC1 E1/11",
+          "role": "access_uplink",
+          "bundle": "Po14",
+          "state_now": "down",
+          "verified": false
+        }
+      ],
+      "bundles": [
+        {
+          "bundle": "Po11",
+          "vpc_id": "11",
+          "link_role": "access_uplink",
+          "members_total": 4,
+          "members_down_peak": 2,
+          "members_down_now": 2,
+          "peak_state": "redundancy_degraded",
+          "state_now": "redundancy_degraded",
+          "verified": false
+        },
+        {
+          "bundle": "Po12",
+          "vpc_id": "12",
+          "link_role": "access_uplink",
+          "members_total": 4,
+          "members_down_peak": 2,
+          "members_down_now": 2,
+          "peak_state": "redundancy_degraded",
+          "state_now": "redundancy_degraded",
+          "verified": false
+        },
+        {
+          "bundle": "Po13",
+          "vpc_id": "13",
+          "link_role": "access_uplink",
+          "members_total": 4,
+          "members_down_peak": 2,
+          "members_down_now": 2,
+          "peak_state": "redundancy_degraded",
+          "state_now": "redundancy_degraded",
+          "verified": false
+        },
+        {
+          "bundle": "Po14",
+          "vpc_id": "14",
+          "link_role": "access_uplink",
+          "members_total": 4,
+          "members_down_peak": 2,
+          "members_down_now": 2,
+          "peak_state": "redundancy_degraded",
+          "state_now": "redundancy_degraded",
+          "verified": false
+        }
+      ],
+      "device_failure_candidates": [
+        {
+          "device": "CC1",
+          "links_down": 19,
+          "links_total": 19,
+          "links_still_down": 19,
+          "neighbors": [
+            "1F1",
+            "1F2",
+            "2F1",
+            "2F2",
+            "3F1",
+            "3F2",
+            "ASAv11",
+            "ASAv12",
+            "CC2",
+            "SRV1",
+            "SRV2"
+          ],
+          "device_reported_events": false,
+          "confirmed": false
+        }
+      ],
+      "relations": [
+        {
+          "relation": "topology_same_bundle",
+          "via": "Po11",
+          "verified": false
+        },
+        {
+          "relation": "topology_same_bundle",
+          "via": "Po12",
+          "verified": false
+        },
+        {
+          "relation": "topology_same_bundle",
+          "via": "Po13",
+          "verified": false
+        },
+        {
+          "relation": "topology_same_bundle",
+          "via": "Po14",
+          "verified": false
+        },
+        {
+          "relation": "topology_same_bundle",
+          "via": "Po15",
+          "verified": false
+        }
+      ]
+    },
+    "missing": [
+      "SNMP 근거 없음(수집 대상이 아니거나 SNMP 소스 미설정)",
+      "토폴로지 연결 미검증(verified=false) 기준으로 묶음",
+      "장비 재시작 증거(reload / uptime 리셋) 미분류 — 장비 장애 후보는 미확정",
+      "실기 확인 전(unverified_format) 로그 형식 포함"
+    ],
+    "truncated": {
+      "logs": {
+        "kept": 10,
+        "total": 48,
+        "rule": "크기 상한으로 줄임(앞쪽 75%·마지막 25%)"
+      },
+      "eem_out": "진단 출력 원문 생략",
+      "eem_diagnostics.items": {
+        "kept": 6,
+        "total": 18
+      },
+      "topology.relations": {
+        "kept": 5,
+        "total": 14
+      },
+      "topology.links": {
+        "kept": 8,
+        "total": 19
+      },
+      "topology.bundles": {
+        "kept": 4,
+        "total": 8
+      }
+    }
+  },
+  "response_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "confirmed_facts",
+      "cause_candidates",
+      "impact",
+      "missing_data",
+      "check_commands",
+      "recovery_suggestions"
+    ],
+    "properties": {
+      "confirmed_facts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "cause_candidates": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cause",
+            "evidence",
+            "confidence"
+          ],
+          "properties": {
+            "cause": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "높음",
+                "중간",
+                "낮음"
+              ]
+            }
+          }
+        }
+      },
+      "impact": {
+        "type": "string"
+      },
+      "missing_data": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "check_commands": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "os",
+            "device",
+            "command",
+            "purpose"
+          ],
+          "properties": {
+            "os": {
+              "type": "string",
+              "enum": [
+                "NX-OS",
+                "IOS",
+                "ASA",
+                "server"
+              ]
+            },
+            "device": {
+              "type": "string"
+            },
+            "command": {
+              "type": "string"
+            },
+            "purpose": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "recovery_suggestions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "changes_config",
+            "note"
+          ],
+          "properties": {
+            "action": {
+              "type": "string"
+            },
+            "changes_config": {
+              "type": "boolean"
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "estimated_input_tokens": 3802,
+  "written_at": "2026-11-19T07:03:04.993714+00:00",
+  "reasoning_effort": "low"
+}

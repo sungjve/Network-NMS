@@ -1,0 +1,16 @@
+source_ip,device,environment,source_kind,notes,os,eem_mode,role,diag_format,hsrp_rep
+127.0.0.1,server-test,test,network,Local test sender only,,none,,,
+192.168.255.11,WAN1,virtual,network,WAN edge; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),ios,full,wan,v2,
+192.168.255.12,WAN2,virtual,network,WAN edge; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),ios,full,wan,v2,
+192.168.255.21,ASAv11,virtual,network,Failover Primary; in-band VLAN 255 address since 2026-11-28 (team list ASA1/ASA2); syslog on hold (still sends from 192.168.210.x); EEM excluded,asa,none,firewall,,
+192.168.255.22,ASAv12,virtual,network,Failover Secondary; in-band VLAN 255 address since 2026-11-28 (team list ASA1/ASA2); syslog on hold (still sends from 192.168.210.x); EEM excluded,asa,none,firewall,,
+192.168.255.2,CC1,virtual,network,Core vPC domain 10; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),nxos,marker,core,v2_compact,Vlan210:210
+192.168.255.3,CC2,virtual,network,Core vPC domain 10; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),nxos,marker,core,v2_compact,Vlan210:210
+192.168.255.31,SRV1,virtual,network,Server SW vPC domain 20; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),nxos,marker,server-sw,v2_compact,
+192.168.255.32,SRV2,virtual,network,Server SW vPC domain 20; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),nxos,marker,server-sw,v2_compact,
+192.168.255.101,1F1,virtual,network,Access; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),ios,full,access,v2,
+192.168.255.102,1F2,virtual,network,Access; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),ios,full,access,v2,
+192.168.255.103,2F1,virtual,network,Access; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),ios,full,access,v2,
+192.168.255.104,2F2,virtual,network,Access; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),ios,full,access,v2,
+192.168.255.105,3F1,virtual,network,Access; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),ios,full,access,v2,
+192.168.255.106,3F2,virtual,network,Access; in-band Vlan255 default VRF since 2026-11-28 (server .254 on SRV1 E1/7),ios,full,access,v2,

@@ -1,0 +1,402 @@
+"""Incident state kept between incident_builder runs (design approved 2026-11-19).
+
+Incident snapshots stay a pure function of the stored records. This module only keeps the values that must
+survive between runs, in the same SQLite file:
+  incident_state      one row per incident id: hashes, analysis version, AI state, Discord message/notification
+  incident_alias      old incident id -> current id (chains are kept pointing at the latest id)
+  incident_state_log  append-only audit of what reconcile / workers changed
+
+analysis_hash decides AI re-analysis (cause-relevant evidence only; no status, no per-target recovery state,
+except recurrence/flapping). notify_hash = analysis_hash + incident status + per-target current state and
+decides notification edits. reconcile() writes nothing when nothing changed, so re-runs and cursor rewinds
+leave the tables byte-identical. AI and Discord are never called from here.
+"""
+
+import hashlib
+import json
+from datetime import datetime, timedelta
+
+HASH_SCHEMA = 1
+FLAP_DOWN_OBSERVATIONS = 3          # a target with this many down observations is "flapping"
+AI_MAX_ATTEMPTS = 3
+AI_BACKOFF_SEC = (60, 300, 900)     # wait after failed attempt 1, 2 (3 = give up for this version)
+AI_RUNNING_TIMEOUT_SEC = 600        # a claim older than this counts as a failed attempt
+NOTIFY_STATES = ("detected", "updated", "partial_recovery", "recovered", "reclassified", "merged")
+
+COLUMNS = ("incident_id", "lifecycle", "successor_id", "root_time", "kind", "status", "hash_schema",
+           "analysis_hash", "analysis_snmp_part", "notify_hash", "analysis_version", "analyzed_hash",
+           "ai_status", "ai_attempts", "ai_next_retry_at", "ai_last_error", "ai_updated_at",
+           "discord_message_id", "notified_state", "notified_hash", "notified_ai_version", "notified_at",
+           "notify_attempts", "notify_last_error", "updated_at")
+
+SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS incident_state (
+  incident_id         TEXT PRIMARY KEY,
+  lifecycle           TEXT NOT NULL CHECK (lifecycle IN ('active','superseded','merged','orphaned')),
+  successor_id        TEXT,
+  root_time           TEXT NOT NULL,
+  kind                TEXT NOT NULL,
+  status              TEXT NOT NULL,
+  hash_schema         INTEGER NOT NULL,
+  analysis_hash       TEXT NOT NULL,
+  analysis_snmp_part  TEXT NOT NULL,
+  notify_hash         TEXT NOT NULL,
+  analysis_version    INTEGER NOT NULL,
+  analyzed_hash       TEXT,
+  ai_status           TEXT NOT NULL CHECK (ai_status IN ('pending','running','success','failed','skipped')),
+  ai_attempts         INTEGER NOT NULL DEFAULT 0,
+  ai_next_retry_at    TEXT,
+  ai_last_error       TEXT,
+  ai_updated_at       TEXT,
+  discord_message_id  TEXT,
+  notified_state      TEXT CHECK (notified_state IN ({",".join(f"'{s}'" for s in NOTIFY_STATES)})),
+  notified_hash       TEXT,
+  notified_ai_version INTEGER,
+  notified_at         TEXT,
+  notify_attempts     INTEGER NOT NULL DEFAULT 0,
+  notify_last_error   TEXT,
+  updated_at          TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS incident_alias (
+  old_id TEXT PRIMARY KEY, current_id TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS incident_state_log (
+  seq INTEGER PRIMARY KEY, at TEXT NOT NULL, incident_id TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL
+);
+"""
+
+
+# ---------------------------------------------------------------- hashes
+
+def _digest(value) -> str:
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _target_key(target: dict) -> list:
+    return [target.get(k) for k in ("device", "kind", "scope", "interface", "neighbor", "vrf", "process")]
+
+
+def _recurred(incident: dict) -> set:
+    """Entity keys that went down again after a recovery inside this incident (evidence is time ordered)."""
+    seen_recovery, recurred = set(), set()
+    for event in incident.get("evidence", []):
+        key = tuple(event.get(k) for k in ("device", "kind", "scope", "vrf", "process"))
+        if event.get("state") == "recovered":
+            seen_recovery.add(key)
+        elif event.get("state") == "active" and key in seen_recovery:
+            recurred.add(key)
+    return recurred
+
+
+def analysis_core(incident: dict) -> dict:
+    """Cause-relevant evidence without SNMP. No status, no current per-target state, no times or ids."""
+    recurred = _recurred(incident)
+    targets = sorted([*_target_key(t), t.get("counts_for_status", True),
+                      t.get("down_observations", 0) >= FLAP_DOWN_OBSERVATIONS,
+                      tuple(t.get(k) for k in ("device", "kind", "scope", "vrf", "process")) in recurred]
+                     for t in incident.get("targets", []))
+    topology = incident.get("topology")
+    if topology:
+        topology = {
+            "assessment": topology.get("assessment", []),  # peak-based; does not change on recovery
+            "links": sorted([l.get("a_device"), l.get("a_if"), l.get("b_device"), l.get("b_if"),
+                             l.get("link_role"), l.get("verified")] for l in topology.get("links", [])),
+            "bundles": sorted([b.get("bundle"), b.get("vpc_id"), b.get("link_role"), b.get("members_total"),
+                               b.get("members_down_peak"), b.get("peak_state"), b.get("verified")]
+                              for b in topology.get("bundles", [])),
+            "candidates": sorted([c.get("device"), c.get("links_down"), c.get("links_total"), c.get("neighbors"),
+                                  c.get("confirmed")] for c in topology.get("device_failure_candidates", [])),
+            "relations": sorted({r.get("relation") for r in topology.get("relations", [])}),
+            "unverified": topology.get("unverified_links_used"),
+        }
+    diagnostics = incident.get("diagnostics") or {}
+    return {
+        "kind": incident.get("kind"),
+        # The root event is not hashed: which event becomes root/id can depend on arrival order (topology merge
+        # winner = first arrived). The target set below already carries every device/interface.
+        "targets": targets,
+        "topology": topology,
+        "diagnostics": {"status": diagnostics.get("status"),
+                        "items": sorted([i.get("trig"), i.get("if"), i.get("part"), i.get("out")]
+                                        for i in diagnostics.get("items", []))},
+        "association_candidates": len(incident.get("association_candidates", [])),
+    }
+
+
+def snmp_part(incident: dict) -> str | None:
+    """Digest of SNMP judgements; None when the source was unavailable (caller keeps the previous part)."""
+    evidence = incident.get("snmp_evidence")
+    if not evidence:
+        return "none"
+    if evidence.get("status") == "unavailable":
+        return None
+    rows = []
+    for row in evidence.get("interfaces", []):
+        head = [row.get("device"), row.get("ifName"), row.get("role"), row.get("status")]
+        if row.get("status") == "missing":
+            rows.append(head)
+            continue
+        errors = {k: (v > 0 if isinstance(v, (int, float)) else v) for k, v in (row.get("errors") or {}).items()}
+        rows.append(head + [row.get(k) for k in ("syslog_vs_snmp", "oper_before", "traffic_change", "counter_invalid",
+                                                 "counter_reset", "counter_suspect", "after_window_complete")]
+                    + [bool(row.get("gaps")), sorted(errors.items())])
+    return _digest(sorted(rows, key=json.dumps))
+
+
+def analysis_hash(incident: dict, snmp: str | None = None) -> str:
+    part = snmp_part(incident) if snmp is None else snmp
+    return _digest({"schema": HASH_SCHEMA, "core": analysis_core(incident),
+                    "snmp": "unavailable" if part is None else part})
+
+
+def notify_hash(incident: dict, analysis: str) -> str:
+    return _digest({"analysis": analysis, "status": incident.get("status"),
+                    "targets": sorted([*_target_key(t), t.get("state")] for t in incident.get("targets", []))})
+
+
+# ---------------------------------------------------------------- storage helpers
+
+def ensure_schema(db) -> None:
+    db.executescript(SCHEMA)
+
+
+def rows(db) -> list[dict]:
+    cursor = db.execute(f"SELECT {', '.join(COLUMNS)} FROM incident_state ORDER BY incident_id")
+    return [dict(zip(COLUMNS, row)) for row in cursor]
+
+
+def _get(db, incident_id: str) -> dict | None:
+    row = db.execute(f"SELECT {', '.join(COLUMNS)} FROM incident_state WHERE incident_id = ?", (incident_id,)).fetchone()
+    return dict(zip(COLUMNS, row)) if row else None
+
+
+def _put(db, row: dict) -> None:
+    db.execute(f"INSERT OR REPLACE INTO incident_state ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
+               [row[c] for c in COLUMNS])
+
+
+def _log(db, at: str, incident_id: str, action: str, **detail) -> None:
+    db.execute("INSERT INTO incident_state_log (at, incident_id, action, detail) VALUES (?, ?, ?, ?)",
+               (at, incident_id, action, json.dumps(detail, sort_keys=True, ensure_ascii=False)))
+
+
+def _stamp(now: datetime) -> str:
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    return now.isoformat()
+
+
+def resolve(db, incident_id: str) -> str:
+    """Current incident id for an old one (itself when it never moved)."""
+    row = db.execute("SELECT current_id FROM incident_alias WHERE old_id = ?", (incident_id,)).fetchone()
+    return row[0] if row else incident_id
+
+
+# ---------------------------------------------------------------- reconcile
+
+def reconcile(db, incidents: list[dict], now: datetime) -> dict:
+    """Carry stored state onto the recomputed incidents. Returns counters; writes only real changes.
+
+    Call ensure_schema() first (executescript commits, so it must not run inside the caller's savepoint).
+    """
+    at = _stamp(now)
+    previous = {row["incident_id"]: row for row in rows(db)}
+    by_id = {incident["incident_id"]: incident for incident in incidents}
+    via_merged, via_event = {}, {}
+    for incident in sorted(incidents, key=lambda i: i["incident_id"]):
+        for old in incident.get("merged_incident_ids", []):
+            via_merged.setdefault(old, incident["incident_id"])
+        for event in incident.get("evidence", []):
+            via_event.setdefault(event.get("event_id"), incident["incident_id"])
+
+    groups, orphans = {}, []
+    for row in previous.values():
+        if row["lifecycle"] not in {"active", "orphaned"}:
+            continue
+        old = row["incident_id"]
+        target = old if old in by_id else via_merged.get(old) or via_event.get(old)
+        if target is None:
+            orphans.append(row)
+        else:
+            groups.setdefault(target, []).append(row)
+
+    changes, writes = 0, {}
+
+    def stage(row):
+        writes[row["incident_id"]] = row
+
+    for incident_id, incident in sorted(by_id.items()):
+        group = sorted(groups.get(incident_id, []), key=lambda r: (r["incident_id"] != incident_id, r["root_time"],
+                                                                    r["incident_id"]))
+        primary = group[0] if group else None
+        part = snmp_part(incident)
+        if part is None:
+            part = primary["analysis_snmp_part"] if primary else "unavailable"
+        a_hash = analysis_hash(incident, part)
+        n_hash = notify_hash(incident, a_hash)
+        if primary is None:
+            row = {c: None for c in COLUMNS}
+            row.update(incident_id=incident_id, lifecycle="active", analysis_version=1, ai_status="pending",
+                       ai_attempts=0, notify_attempts=0, hash_schema=HASH_SCHEMA)
+            _log(db, at, incident_id, "created", analysis_hash=a_hash)
+        else:
+            row = dict(primary, incident_id=incident_id, lifecycle="active", successor_id=None)
+            if primary["incident_id"] != incident_id:
+                reason = "merged" if primary["incident_id"] in incident.get("merged_incident_ids", []) else "earlier_root"
+                stage(dict(primary, lifecycle="superseded", successor_id=incident_id, discord_message_id=None))
+                _alias(db, primary["incident_id"], incident_id, reason, at)
+                _log(db, at, incident_id, "id_moved", old_id=primary["incident_id"], reason=reason)
+            if primary["lifecycle"] == "orphaned":
+                _log(db, at, incident_id, "revived")
+                if row["notified_state"] in {"reclassified", "merged"}:
+                    row["notified_hash"] = None
+            for other in group[1:]:
+                stage(dict(other, lifecycle="merged", successor_id=incident_id))
+                _alias(db, other["incident_id"], incident_id, "merged", at)
+                _log(db, at, incident_id, "merged", old_id=other["incident_id"])
+            if row["hash_schema"] != HASH_SCHEMA:  # new hash definition: rebaseline without re-analysis
+                if row["notified_hash"] == row["notify_hash"]:
+                    row["notified_hash"] = n_hash
+                if row["analyzed_hash"] == row["analysis_hash"]:
+                    row["analyzed_hash"] = a_hash
+                row["hash_schema"] = HASH_SCHEMA
+                _log(db, at, incident_id, "rehash_schema", schema=HASH_SCHEMA)
+            elif row["analysis_hash"] != a_hash:
+                row.update(analysis_version=row["analysis_version"] + 1, ai_status="pending", ai_attempts=0,
+                           ai_next_retry_at=None, ai_last_error=None)
+                _log(db, at, incident_id, "reanalyze", version=row["analysis_version"], analysis_hash=a_hash)
+        row.update(root_time=incident.get("time") or "", kind=incident.get("kind") or "",
+                   status=incident.get("status") or "", analysis_hash=a_hash, analysis_snmp_part=part, notify_hash=n_hash)
+        _db_alias_drop(db, incident_id)
+        stage(row)
+
+    for row in orphans:
+        if row["lifecycle"] != "orphaned":
+            stage(dict(row, lifecycle="orphaned"))
+            _log(db, at, row["incident_id"], "orphaned")
+
+    for incident_id, row in writes.items():
+        old = previous.get(incident_id)
+        if old is not None and all(old[c] == row[c] for c in COLUMNS if c != "updated_at"):
+            continue
+        row["updated_at"] = at
+        _put(db, row)
+        changes += 1
+    current = rows(db)
+    return {"changes": changes, "ai_due": sum(bool(ai_due(r, now)) for r in current),
+            "notify_due": sum(bool(notify_due(r)) for r in current)}
+
+
+def _alias(db, old_id: str, current_id: str, reason: str, at: str) -> None:
+    db.execute("UPDATE incident_alias SET current_id = ? WHERE current_id = ?", (current_id, old_id))
+    db.execute("INSERT OR REPLACE INTO incident_alias (old_id, current_id, reason, at) VALUES (?, ?, ?, ?)",
+               (old_id, current_id, reason, at))
+
+
+def _db_alias_drop(db, incident_id: str) -> None:
+    db.execute("DELETE FROM incident_alias WHERE old_id = ?", (incident_id,))  # the id is current again
+
+
+# ---------------------------------------------------------------- AI worker side
+
+def _parse(text: str | None) -> datetime | None:
+    return datetime.fromisoformat(text) if text else None
+
+
+def ai_due(row: dict, now: datetime) -> bool:
+    if row["lifecycle"] != "active":
+        return False
+    if row["ai_status"] == "pending":
+        retry = _parse(row["ai_next_retry_at"])
+        return retry is None or retry <= now
+    if row["ai_status"] == "running":
+        started = _parse(row["ai_updated_at"])
+        return (started is None or now - started > timedelta(seconds=AI_RUNNING_TIMEOUT_SEC)) \
+            and row["ai_attempts"] < AI_MAX_ATTEMPTS
+    return False
+
+
+def ai_claim(db, incident_id: str, now: datetime) -> int | None:
+    """Mark running and return the analysis_version to analyze; None when not due."""
+    row = _get(db, incident_id)
+    if row is None or not ai_due(row, now):
+        return None
+    row.update(ai_status="running", ai_attempts=row["ai_attempts"] + 1, ai_updated_at=_stamp(now),
+               ai_next_retry_at=None, updated_at=_stamp(now))
+    _put(db, row)
+    _log(db, _stamp(now), incident_id, "ai_claim", version=row["analysis_version"], attempt=row["ai_attempts"])
+    return row["analysis_version"]
+
+
+def ai_finish(db, incident_id: str, version: int, ok: bool, now: datetime, error: str | None = None) -> bool:
+    """Record an AI outcome. Results for an older analysis_version are discarded (returns False)."""
+    row = _get(db, incident_id)
+    at = _stamp(now)
+    if row is None or row["analysis_version"] != version or row["ai_status"] != "running":
+        _log(db, at, incident_id, "ai_stale", version=version)
+        return False
+    if ok:
+        row.update(ai_status="success", analyzed_hash=row["analysis_hash"], ai_last_error=None)
+    elif row["ai_attempts"] >= AI_MAX_ATTEMPTS:
+        row.update(ai_status="failed", ai_last_error=(error or "")[:200])
+    else:
+        wait = AI_BACKOFF_SEC[min(row["ai_attempts"], len(AI_BACKOFF_SEC)) - 1]
+        row.update(ai_status="pending", ai_last_error=(error or "")[:200],
+                   ai_next_retry_at=(now + timedelta(seconds=wait)).isoformat())
+    row.update(ai_updated_at=at, updated_at=at)
+    _put(db, row)
+    _log(db, at, incident_id, "ai_success" if ok else "ai_failure", version=version, attempt=row["ai_attempts"])
+    return True
+
+
+# ---------------------------------------------------------------- notification worker side
+
+def _wanted(row: dict) -> str | None:
+    if row["lifecycle"] == "active":
+        return {"recovered": "recovered", "partial_recovery": "partial_recovery"}.get(
+            row["status"], "detected" if row["notified_state"] is None else "updated")
+    if row["lifecycle"] == "merged":
+        return "merged" if row["discord_message_id"] else None
+    if row["lifecycle"] == "orphaned":
+        return "reclassified" if row["discord_message_id"] else None
+    return None
+
+
+def notify_due(row: dict) -> str | None:
+    """Notification state to send now, or None. Detection does not wait for AI; an AI result edits the message."""
+    wanted = _wanted(row)
+    if wanted is None:
+        return None
+    if row["lifecycle"] != "active":
+        return wanted if row["notified_state"] != wanted else None
+    ai_new = row["ai_status"] == "success" and row["notified_ai_version"] != row["analysis_version"]
+    if row["notified_state"] is None or row["notified_hash"] != row["notify_hash"] or ai_new:
+        return wanted
+    return None
+
+
+def notify_claim(db, incident_id: str) -> dict | None:
+    row = _get(db, incident_id)
+    wanted = notify_due(row) if row else None
+    if wanted is None:
+        return None
+    return {"state": wanted, "notify_hash": row["notify_hash"], "message_id": row["discord_message_id"],
+            "ai_version": row["analysis_version"] if row["ai_status"] == "success" else None}
+
+
+def notify_done(db, incident_id: str, claim: dict, ok: bool, now: datetime, message_id: str | None = None,
+                error: str | None = None) -> None:
+    row = _get(db, incident_id)
+    at = _stamp(now)
+    if row is None:
+        return
+    if ok:
+        row.update(notified_state=claim["state"], notified_hash=claim["notify_hash"],
+                   notified_ai_version=claim["ai_version"], notified_at=at, notify_attempts=0, notify_last_error=None,
+                   discord_message_id=message_id or row["discord_message_id"])
+    else:
+        row.update(notify_attempts=row["notify_attempts"] + 1, notify_last_error=(error or "")[:200])
+    row["updated_at"] = at
+    _put(db, row)
+    _log(db, at, incident_id, "notify_sent" if ok else "notify_failure", state=claim["state"])

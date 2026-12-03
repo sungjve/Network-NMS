@@ -1,0 +1,19 @@
+[Unit]
+Description=Build Network NMS incident snapshot from rsyslog events
+After=rsyslog.service
+
+[Service]
+Type=oneshot
+# 2026-11-19: SNMP evidence from the production bucket (approved by the user). InfluxDB failures only mark
+# evidence unavailable; incident building continues. Token is read from /root/Network_NMS/.env.
+# 2026-11-19: runs every 5 seconds. --quiet-unchanged prints only changed runs (<5>), slow runs (<4>), errors (<3>)
+# and a 10-minute summary; LogLevelMax=notice also drops systemd's own per-run Starting/Finished lines.
+ExecStart=/usr/bin/python3 /root/Network_NMS/scripts/incident_builder.py --snmp-source influx --snmp-bucket network-snmp --quiet-unchanged
+LogLevelMax=notice
+# Notification worker runs after each build; '-' and --no-block: its failures never fail or delay the builder.
+ExecStartPost=-/usr/bin/systemctl start --no-block network-nms-ai.service
+ExecStartPost=-/usr/bin/systemctl start --no-block network-nms-notify.service
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/root/Network_NMS/data/incidents

@@ -1,0 +1,17 @@
+name: snmp_poll_lag
+description: Syslog는 Down인데 SNMP 조회가 45초 늦어 아직 up으로 보이는 경우. 카운터 리셋(-100초)과 오류 카운터 미수집(운영과 같은 상태)도 함께 넣는다. 오류는 0이 아니라 missing이어야 한다.
+options:
+  snmp:
+    enabled: true
+    poll_phase_sec: {CC1: 0}
+    poll_lag_sec: {CC1: 45}
+    post_sec: 25
+    counter_reset: [{device: CC1, at: -100}]
+    error_counters: false
+events:
+  - {at: 0, port_down: {device: CC1, port: E1/4}}
+expect:
+  incidents: 1
+  kinds_statuses: [[redundancy_degraded, open]]
+  snmp:
+    - {device: CC1, if: E1/4, role: target, syslog_vs_snmp: snmp_not_yet_updated, oper_after: 1, counter_reset: true, errors.ifInErrors: missing}

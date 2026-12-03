@@ -1,0 +1,54 @@
+a_device,a_if,b_device,b_if,bundle,vpc_id,link_role,source,verified,note
+1F1,e0/0,CC1,E1/4,Po11,11,access_uplink,topology_diagram,false,port pairing within range assumed in order
+1F1,e0/1,CC1,E1/5,Po11,11,access_uplink,topology_diagram,false,port pairing within range assumed in order
+1F1,e0/2,CC2,E1/4,Po11,11,access_uplink,topology_diagram,false,port pairing within range assumed in order
+1F1,e0/3,CC2,E1/5,Po11,11,access_uplink,topology_diagram,false,port pairing within range assumed in order
+1F2,e0/0,CC1,E1/6,Po12,12,access_uplink,topology_diagram,false,port pairing within range assumed in order
+1F2,e0/1,CC1,E1/7,Po12,12,access_uplink,topology_diagram,false,port pairing within range assumed in order
+1F2,e0/2,CC2,E1/6,Po12,12,access_uplink,topology_diagram,false,port pairing within range assumed in order
+1F2,e0/3,CC2,E1/7,Po12,12,access_uplink,topology_diagram,false,port pairing within range assumed in order
+2F1,e0/0,CC1,E1/8,Po13,13,access_uplink,topology_diagram,false,port pairing within range assumed in order
+2F1,e0/1,CC1,E1/9,Po13,13,access_uplink,topology_diagram,false,port pairing within range assumed in order
+2F1,e0/2,CC2,E1/8,Po13,13,access_uplink,topology_diagram,false,port pairing within range assumed in order
+2F1,e0/3,CC2,E1/9,Po13,13,access_uplink,topology_diagram,false,port pairing within range assumed in order
+2F2,e0/0,CC1,E1/10,Po14,14,access_uplink,topology_diagram,false,port pairing within range assumed in order
+2F2,e0/1,CC1,E1/11,Po14,14,access_uplink,topology_diagram,false,port pairing within range assumed in order
+2F2,e0/2,CC2,E1/10,Po14,14,access_uplink,topology_diagram,false,port pairing within range assumed in order
+2F2,e0/3,CC2,E1/11,Po14,14,access_uplink,topology_diagram,false,port pairing within range assumed in order
+3F1,e0/0,CC1,E1/12,Po15,15,access_uplink,topology_diagram,false,port pairing within range assumed in order
+3F1,e0/1,CC1,E1/13,Po15,15,access_uplink,topology_diagram,false,port pairing within range assumed in order
+3F1,e0/2,CC2,E1/12,Po15,15,access_uplink,topology_diagram,false,port pairing within range assumed in order
+3F1,e0/3,CC2,E1/13,Po15,15,access_uplink,topology_diagram,false,port pairing within range assumed in order
+3F2,e0/0,CC1,E1/14,Po16,16,access_uplink,topology_diagram,false,port pairing within range assumed in order
+3F2,e0/1,CC1,E1/15,Po16,16,access_uplink,topology_diagram,false,port pairing within range assumed in order
+3F2,e0/2,CC2,E1/14,Po16,16,access_uplink,topology_diagram,false,port pairing within range assumed in order
+3F2,e0/3,CC2,E1/15,Po16,16,access_uplink,topology_diagram,false,port pairing within range assumed in order
+CC1,E1/1,CC2,E1/1,Po1,,vpc_peer_link,topology_diagram,false,vPC domain 10 peer-link
+CC1,E1/2,CC2,E1/2,Po1,,vpc_peer_link,topology_diagram,false,vPC domain 10 peer-link
+CC1,E1/3,CC2,E1/3,Po1,,vpc_peer_link,topology_diagram,false,vPC domain 10 peer-link
+CC1,unknown,CC2,unknown,,,vpc_peer_keepalive,topology_diagram,false,vPC domain 10 L3 peer-keepalive; ports not shown in diagram
+SRV1,E1/1,SRV2,E1/1,Po200,,vpc_peer_link,topology_diagram,false,vPC domain 20 peer-link
+SRV1,E1/2,SRV2,E1/2,Po200,,vpc_peer_link,topology_diagram,false,vPC domain 20 peer-link
+SRV1,E1/3,SRV2,E1/3,Po200,,vpc_peer_link,topology_diagram,false,vPC domain 20 peer-link
+SRV1,unknown,SRV2,unknown,,,vpc_peer_keepalive,topology_diagram,false,vPC domain 20 L3 peer-keepalive; ports not shown in diagram
+CC1,E1/16,SRV1,E1/4,Po20,20,dc_vpc,topology_diagram,false,"double-sided vPC; L2 trunk only, no OSPF"
+CC1,E1/17,SRV2,E1/4,Po20,20,dc_vpc,topology_diagram,false,"double-sided vPC; L2 trunk only, no OSPF"
+CC2,E1/16,SRV1,E1/5,Po20,20,dc_vpc,topology_diagram,false,"double-sided vPC; L2 trunk only, no OSPF"
+CC2,E1/17,SRV2,E1/5,Po20,20,dc_vpc,topology_diagram,false,"double-sided vPC; L2 trunk only, no OSPF"
+WAN1,e0/1,WAN2,e0/1,Po1,,wan_interlink,user_confirmed,false,WAN1 show run 2026-11-26: Port-channel1 LACP (e0/1-2)
+WAN1,e0/2,WAN2,e0/2,Po1,,wan_interlink,user_confirmed,false,WAN1 show run 2026-11-26: Port-channel1 LACP (e0/1-2)
+ISP1,e1/0,WAN1,e1/0,,,isp_uplink,user_confirmed,false,ISP is link peer only; not in inventory
+ISP2,e1/0,WAN2,e1/0,,,isp_uplink,user_confirmed,false,ISP is link peer only; not in inventory
+ISP1,e0/1,WAN2,e1/1,,,isp_uplink,user_confirmed,false,ISP is link peer only; not in inventory
+ISP2,e0/1,WAN1,e1/1,,,isp_uplink,user_confirmed,false,ISP is link peer only; not in inventory
+WAN1,e0/0,ASAv11,Ethernet0,Po2,,wan_fw,pnet_diagram_2026-11-28,false,"ASA outside_a = Port-channel2 (Ethernet0+Ethernet3 LACP, VLAN 201) <-> WAN Po2; pairing e0/0-Eth0, e0/3-Eth3 confirmed by user 2026-11-28"
+WAN1,e0/3,ASAv11,Ethernet3,Po2,,wan_fw,pnet_diagram_2026-11-28,false,"ASA outside_a = Port-channel2 (Ethernet0+Ethernet3 LACP, VLAN 201) <-> WAN Po2; pairing e0/0-Eth0, e0/3-Eth3 confirmed by user 2026-11-28"
+WAN2,e0/0,ASAv12,Ethernet0,Po2,,wan_fw,pnet_diagram_2026-11-28,false,"ASA outside_a = Port-channel2 (Ethernet0+Ethernet3 LACP, VLAN 201) <-> WAN Po2; pairing e0/0-Eth0, e0/3-Eth3 confirmed by user 2026-11-28"
+WAN2,e0/3,ASAv12,Ethernet3,Po2,,wan_fw,pnet_diagram_2026-11-28,false,"ASA outside_a = Port-channel2 (Ethernet0+Ethernet3 LACP, VLAN 201) <-> WAN Po2; pairing e0/0-Eth0, e0/3-Eth3 confirmed by user 2026-11-28"
+ASAv11,Ethernet4,ASAv12,Ethernet4,,,fw_failover,pnet_diagram_2026-11-28,false,failover lan interface FO Ethernet4 (ASA show run 2026-11-28)
+ASAv11,Ethernet5,ASAv12,Ethernet5,,,fw_state_sync,pnet_diagram_2026-11-28,false,failover link STATE Ethernet5 (ASA show run 2026-11-28)
+ASAv11,Ethernet1,CC1,E1/18,Po30,,fw_core,pnet_diagram_2026-11-28,false,"ASA Port-channel1 (Ethernet1+Ethernet2; subinterfaces INSIDE .210, DEV .213, GUEST .216, MGMT .255) <-> CC port-channel30 (user 2026-11-28); bundle column = CC side Po30, ASA side is Po1"
+ASAv11,Ethernet2,CC1,E1/19,Po30,,fw_core,pnet_diagram_2026-11-28,false,"ASA Port-channel1 (Ethernet1+Ethernet2; subinterfaces INSIDE .210, DEV .213, GUEST .216, MGMT .255) <-> CC port-channel30 (user 2026-11-28); bundle column = CC side Po30, ASA side is Po1"
+ASAv12,Ethernet1,CC2,E1/18,Po30,,fw_core,pnet_diagram_2026-11-28,false,"ASA Port-channel1 (Ethernet1+Ethernet2; subinterfaces INSIDE .210, DEV .213, GUEST .216, MGMT .255) <-> CC port-channel30 (user 2026-11-28); bundle column = CC side Po30, ASA side is Po1"
+ASAv12,Ethernet2,CC2,E1/19,Po30,,fw_core,pnet_diagram_2026-11-28,false,"ASA Port-channel1 (Ethernet1+Ethernet2; subinterfaces INSIDE .210, DEV .213, GUEST .216, MGMT .255) <-> CC port-channel30 (user 2026-11-28); bundle column = CC side Po30, ASA side is Po1"
+SRV1,E1/7,NMS,ens35,,,nms_server,pnet_diagram_2026-11-28,false,"NMS server 192.168.255.254 (VLAN 255 access port, in-band since 2026-11-28)"

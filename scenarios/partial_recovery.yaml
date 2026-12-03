@@ -1,0 +1,16 @@
+name: partial_recovery
+description: 1F1 업링크 4개가 모두 끊긴 뒤 CC1 쪽 2개만 복구된다. 사건은 partial_recovery, Po11은 최대 down에서 현재 이중화 저하.
+events:
+  - {at: 0, port_down: {device: CC1, port: E1/4}}
+  - {at: 1, port_down: {device: CC1, port: E1/5}}
+  - {at: 1, port_down: {device: CC2, port: E1/4}}
+  - {at: 2, port_down: {device: CC2, port: E1/5}}
+  - {at: 30, port_up: {device: CC1, port: E1/4}}
+  - {at: 31, port_up: {device: CC1, port: E1/5}}
+expect:
+  incidents: 1
+  kinds_statuses: [[device_failure_candidate, partial_recovery]]
+  bundles:
+    Po11: {peak_state: down, state_now: redundancy_degraded, members_down_now: 2}
+  device_failure_candidates:
+    - {device: 1F1, links_down: 4, links_still_down: 2}

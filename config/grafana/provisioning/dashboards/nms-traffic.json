@@ -1,0 +1,611 @@
+{
+  "uid": "nms-traffic",
+  "title": "NMS 4. 인터페이스 트래픽",
+  "description": "연결 링크별 트래픽(상대 장비·포트), Port-channel 멤버 균형, 오류·드롭 추이, 카운터 판정. 장비 요약은 NMS 2.",
+  "tags": [
+    "nms"
+  ],
+  "timezone": "Asia/Seoul",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "nms"
+      ],
+      "asDropdown": true,
+      "title": "NMS 대시보드",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "environment",
+        "label": "환경",
+        "query": "network,synthetic",
+        "current": {
+          "selected": true,
+          "text": "network",
+          "value": "network"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "network",
+            "value": "network"
+          },
+          {
+            "selected": false,
+            "text": "synthetic",
+            "value": "synthetic"
+          }
+        ],
+        "description": "network: 실제 장비(Loki source_kind=network, InfluxDB network-snmp). synthetic: 합성 시나리오(source_kind=synthetic, nms_synthetic)."
+      },
+      {
+        "type": "query",
+        "name": "device",
+        "label": "장비(SNMP)",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "network-influxdb"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nschema.tagValues(bucket: bucket, tag: \"device\", predicate: (r) => r._measurement == \"snmp_interface\", start: -30d)",
+        "definition": "import \"influxdata/influxdb/schema\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nschema.tagValues(bucket: bucket, tag: \"device\", predicate: (r) => r._measurement == \"snmp_interface\", start: -30d)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "query",
+        "name": "interface",
+        "label": "인터페이스",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "network-influxdb"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nschema.tagValues(bucket: bucket, tag: \"ifName\", predicate: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\", start: -30d)",
+        "definition": "import \"influxdata/influxdb/schema\"\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nschema.tagValues(bucket: bucket, tag: \"ifName\", predicate: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\", start: -30d)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "연결 링크별 트래픽 (상대 장비·포트)",
+      "description": "config/topology-links.csv에 있는 이 장비의 케이블 연결만. 상태 = 마지막 ifOperStatus, 현재 = 마지막 표본 bps, 누적 = 대시보드 기간의 바이트, 사용률 = 수신·송신 중 큰 쪽 ÷ 링크 속도(ifHighSpeed). NX-OS는 ÷2^32 보정, 신뢰 불가 표본은 뺀다.",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "이 장비의 연결표 포트에 SNMP 표본 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "상태"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "up",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "2": {
+                        "text": "down",
+                        "color": "#8e8e8e",
+                        "index": 1
+                      },
+                      "0": {
+                        "text": "shutdown",
+                        "color": "#5a5a5a",
+                        "index": 2
+                      },
+                      "7": {
+                        "text": "lowerLayerDown",
+                        "color": "#8e8e8e",
+                        "index": 3
+                      },
+                      "-1": {
+                        "text": "상태 없음",
+                        "color": "#5a5a5a",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "현재 수신"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bps"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "현재 송신"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bps"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "누적 수신"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decbytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "누적 송신"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decbytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사용률"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 50
+                    },
+                    {
+                      "color": "red",
+                      "value": 80
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "-1": {
+                        "text": "속도 없음",
+                        "color": "#5a5a5a",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "링크 속도"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "Mbits"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "import \"dict\"\nnb = [\"1F1|Et0/0\": \"CC1 E1/4\", \"1F1|Et0/1\": \"CC1 E1/5\", \"1F1|Et0/2\": \"CC2 E1/4\", \"1F1|Et0/3\": \"CC2 E1/5\", \"1F1|Eth0/0\": \"CC1 E1/4\", \"1F1|Eth0/1\": \"CC1 E1/5\", \"1F1|Eth0/2\": \"CC2 E1/4\", \"1F1|Eth0/3\": \"CC2 E1/5\", \"1F1|Ethernet0/0\": \"CC1 E1/4\", \"1F1|Ethernet0/1\": \"CC1 E1/5\", \"1F1|Ethernet0/2\": \"CC2 E1/4\", \"1F1|Ethernet0/3\": \"CC2 E1/5\", \"1F1|e0/0\": \"CC1 E1/4\", \"1F1|e0/1\": \"CC1 E1/5\", \"1F1|e0/2\": \"CC2 E1/4\", \"1F1|e0/3\": \"CC2 E1/5\", \"1F2|Et0/0\": \"CC1 E1/6\", \"1F2|Et0/1\": \"CC1 E1/7\", \"1F2|Et0/2\": \"CC2 E1/6\", \"1F2|Et0/3\": \"CC2 E1/7\", \"1F2|Eth0/0\": \"CC1 E1/6\", \"1F2|Eth0/1\": \"CC1 E1/7\", \"1F2|Eth0/2\": \"CC2 E1/6\", \"1F2|Eth0/3\": \"CC2 E1/7\", \"1F2|Ethernet0/0\": \"CC1 E1/6\", \"1F2|Ethernet0/1\": \"CC1 E1/7\", \"1F2|Ethernet0/2\": \"CC2 E1/6\", \"1F2|Ethernet0/3\": \"CC2 E1/7\", \"1F2|e0/0\": \"CC1 E1/6\", \"1F2|e0/1\": \"CC1 E1/7\", \"1F2|e0/2\": \"CC2 E1/6\", \"1F2|e0/3\": \"CC2 E1/7\", \"2F1|Et0/0\": \"CC1 E1/8\", \"2F1|Et0/1\": \"CC1 E1/9\", \"2F1|Et0/2\": \"CC2 E1/8\", \"2F1|Et0/3\": \"CC2 E1/9\", \"2F1|Eth0/0\": \"CC1 E1/8\", \"2F1|Eth0/1\": \"CC1 E1/9\", \"2F1|Eth0/2\": \"CC2 E1/8\", \"2F1|Eth0/3\": \"CC2 E1/9\", \"2F1|Ethernet0/0\": \"CC1 E1/8\", \"2F1|Ethernet0/1\": \"CC1 E1/9\", \"2F1|Ethernet0/2\": \"CC2 E1/8\", \"2F1|Ethernet0/3\": \"CC2 E1/9\", \"2F1|e0/0\": \"CC1 E1/8\", \"2F1|e0/1\": \"CC1 E1/9\", \"2F1|e0/2\": \"CC2 E1/8\", \"2F1|e0/3\": \"CC2 E1/9\", \"2F2|Et0/0\": \"CC1 E1/10\", \"2F2|Et0/1\": \"CC1 E1/11\", \"2F2|Et0/2\": \"CC2 E1/10\", \"2F2|Et0/3\": \"CC2 E1/11\", \"2F2|Eth0/0\": \"CC1 E1/10\", \"2F2|Eth0/1\": \"CC1 E1/11\", \"2F2|Eth0/2\": \"CC2 E1/10\", \"2F2|Eth0/3\": \"CC2 E1/11\", \"2F2|Ethernet0/0\": \"CC1 E1/10\", \"2F2|Ethernet0/1\": \"CC1 E1/11\", \"2F2|Ethernet0/2\": \"CC2 E1/10\", \"2F2|Ethernet0/3\": \"CC2 E1/11\", \"2F2|e0/0\": \"CC1 E1/10\", \"2F2|e0/1\": \"CC1 E1/11\", \"2F2|e0/2\": \"CC2 E1/10\", \"2F2|e0/3\": \"CC2 E1/11\", \"3F1|Et0/0\": \"CC1 E1/12\", \"3F1|Et0/1\": \"CC1 E1/13\", \"3F1|Et0/2\": \"CC2 E1/12\", \"3F1|Et0/3\": \"CC2 E1/13\", \"3F1|Eth0/0\": \"CC1 E1/12\", \"3F1|Eth0/1\": \"CC1 E1/13\", \"3F1|Eth0/2\": \"CC2 E1/12\", \"3F1|Eth0/3\": \"CC2 E1/13\", \"3F1|Ethernet0/0\": \"CC1 E1/12\", \"3F1|Ethernet0/1\": \"CC1 E1/13\", \"3F1|Ethernet0/2\": \"CC2 E1/12\", \"3F1|Ethernet0/3\": \"CC2 E1/13\", \"3F1|e0/0\": \"CC1 E1/12\", \"3F1|e0/1\": \"CC1 E1/13\", \"3F1|e0/2\": \"CC2 E1/12\", \"3F1|e0/3\": \"CC2 E1/13\", \"3F2|Et0/0\": \"CC1 E1/14\", \"3F2|Et0/1\": \"CC1 E1/15\", \"3F2|Et0/2\": \"CC2 E1/14\", \"3F2|Et0/3\": \"CC2 E1/15\", \"3F2|Eth0/0\": \"CC1 E1/14\", \"3F2|Eth0/1\": \"CC1 E1/15\", \"3F2|Eth0/2\": \"CC2 E1/14\", \"3F2|Eth0/3\": \"CC2 E1/15\", \"3F2|Ethernet0/0\": \"CC1 E1/14\", \"3F2|Ethernet0/1\": \"CC1 E1/15\", \"3F2|Ethernet0/2\": \"CC2 E1/14\", \"3F2|Ethernet0/3\": \"CC2 E1/15\", \"3F2|e0/0\": \"CC1 E1/14\", \"3F2|e0/1\": \"CC1 E1/15\", \"3F2|e0/2\": \"CC2 E1/14\", \"3F2|e0/3\": \"CC2 E1/15\", \"ASAv11|Ethernet0\": \"WAN1 e0/0\", \"ASAv11|Ethernet1\": \"CC1 E1/18\", \"ASAv11|Ethernet2\": \"CC1 E1/19\", \"ASAv11|Ethernet3\": \"WAN1 e0/3\", \"ASAv11|Ethernet4\": \"ASAv12 Ethernet4\", \"ASAv11|Ethernet5\": \"ASAv12 Ethernet5\", \"ASAv11|FO\": \"ASAv12 Ethernet4\", \"ASAv11|STATE\": \"ASAv12 Ethernet5\", \"ASAv12|Ethernet0\": \"WAN2 e0/0\", \"ASAv12|Ethernet1\": \"CC2 E1/18\", \"ASAv12|Ethernet2\": \"CC2 E1/19\", \"ASAv12|Ethernet3\": \"WAN2 e0/3\", \"ASAv12|Ethernet4\": \"ASAv11 Ethernet4\", \"ASAv12|Ethernet5\": \"ASAv11 Ethernet5\", \"ASAv12|FO\": \"ASAv11 Ethernet4\", \"ASAv12|STATE\": \"ASAv11 Ethernet5\", \"CC1|E1/1\": \"CC2 E1/1\", \"CC1|E1/10\": \"2F2 e0/0\", \"CC1|E1/11\": \"2F2 e0/1\", \"CC1|E1/12\": \"3F1 e0/0\", \"CC1|E1/13\": \"3F1 e0/1\", \"CC1|E1/14\": \"3F2 e0/0\", \"CC1|E1/15\": \"3F2 e0/1\", \"CC1|E1/16\": \"SRV1 E1/4\", \"CC1|E1/17\": \"SRV2 E1/4\", \"CC1|E1/18\": \"ASAv11 Ethernet1\", \"CC1|E1/19\": \"ASAv11 Ethernet2\", \"CC1|E1/2\": \"CC2 E1/2\", \"CC1|E1/3\": \"CC2 E1/3\", \"CC1|E1/4\": \"1F1 e0/0\", \"CC1|E1/5\": \"1F1 e0/1\", \"CC1|E1/6\": \"1F2 e0/0\", \"CC1|E1/7\": \"1F2 e0/1\", \"CC1|E1/8\": \"2F1 e0/0\", \"CC1|E1/9\": \"2F1 e0/1\", \"CC1|Et1/1\": \"CC2 E1/1\", \"CC1|Et1/10\": \"2F2 e0/0\", \"CC1|Et1/11\": \"2F2 e0/1\", \"CC1|Et1/12\": \"3F1 e0/0\", \"CC1|Et1/13\": \"3F1 e0/1\", \"CC1|Et1/14\": \"3F2 e0/0\", \"CC1|Et1/15\": \"3F2 e0/1\", \"CC1|Et1/16\": \"SRV1 E1/4\", \"CC1|Et1/17\": \"SRV2 E1/4\", \"CC1|Et1/18\": \"ASAv11 Ethernet1\", \"CC1|Et1/19\": \"ASAv11 Ethernet2\", \"CC1|Et1/2\": \"CC2 E1/2\", \"CC1|Et1/3\": \"CC2 E1/3\", \"CC1|Et1/4\": \"1F1 e0/0\", \"CC1|Et1/5\": \"1F1 e0/1\", \"CC1|Et1/6\": \"1F2 e0/0\", \"CC1|Et1/7\": \"1F2 e0/1\", \"CC1|Et1/8\": \"2F1 e0/0\", \"CC1|Et1/9\": \"2F1 e0/1\", \"CC1|Eth1/1\": \"CC2 E1/1\", \"CC1|Eth1/10\": \"2F2 e0/0\", \"CC1|Eth1/11\": \"2F2 e0/1\", \"CC1|Eth1/12\": \"3F1 e0/0\", \"CC1|Eth1/13\": \"3F1 e0/1\", \"CC1|Eth1/14\": \"3F2 e0/0\", \"CC1|Eth1/15\": \"3F2 e0/1\", \"CC1|Eth1/16\": \"SRV1 E1/4\", \"CC1|Eth1/17\": \"SRV2 E1/4\", \"CC1|Eth1/18\": \"ASAv11 Ethernet1\", \"CC1|Eth1/19\": \"ASAv11 Ethernet2\", \"CC1|Eth1/2\": \"CC2 E1/2\", \"CC1|Eth1/3\": \"CC2 E1/3\", \"CC1|Eth1/4\": \"1F1 e0/0\", \"CC1|Eth1/5\": \"1F1 e0/1\", \"CC1|Eth1/6\": \"1F2 e0/0\", \"CC1|Eth1/7\": \"1F2 e0/1\", \"CC1|Eth1/8\": \"2F1 e0/0\", \"CC1|Eth1/9\": \"2F1 e0/1\", \"CC1|Ethernet1/1\": \"CC2 E1/1\", \"CC1|Ethernet1/10\": \"2F2 e0/0\", \"CC1|Ethernet1/11\": \"2F2 e0/1\", \"CC1|Ethernet1/12\": \"3F1 e0/0\", \"CC1|Ethernet1/13\": \"3F1 e0/1\", \"CC1|Ethernet1/14\": \"3F2 e0/0\", \"CC1|Ethernet1/15\": \"3F2 e0/1\", \"CC1|Ethernet1/16\": \"SRV1 E1/4\", \"CC1|Ethernet1/17\": \"SRV2 E1/4\", \"CC1|Ethernet1/18\": \"ASAv11 Ethernet1\", \"CC1|Ethernet1/19\": \"ASAv11 Ethernet2\", \"CC1|Ethernet1/2\": \"CC2 E1/2\", \"CC1|Ethernet1/3\": \"CC2 E1/3\", \"CC1|Ethernet1/4\": \"1F1 e0/0\", \"CC1|Ethernet1/5\": \"1F1 e0/1\", \"CC1|Ethernet1/6\": \"1F2 e0/0\", \"CC1|Ethernet1/7\": \"1F2 e0/1\", \"CC1|Ethernet1/8\": \"2F1 e0/0\", \"CC1|Ethernet1/9\": \"2F1 e0/1\", \"CC2|E1/1\": \"CC1 E1/1\", \"CC2|E1/10\": \"2F2 e0/2\", \"CC2|E1/11\": \"2F2 e0/3\", \"CC2|E1/12\": \"3F1 e0/2\", \"CC2|E1/13\": \"3F1 e0/3\", \"CC2|E1/14\": \"3F2 e0/2\", \"CC2|E1/15\": \"3F2 e0/3\", \"CC2|E1/16\": \"SRV1 E1/5\", \"CC2|E1/17\": \"SRV2 E1/5\", \"CC2|E1/18\": \"ASAv12 Ethernet1\", \"CC2|E1/19\": \"ASAv12 Ethernet2\", \"CC2|E1/2\": \"CC1 E1/2\", \"CC2|E1/3\": \"CC1 E1/3\", \"CC2|E1/4\": \"1F1 e0/2\", \"CC2|E1/5\": \"1F1 e0/3\", \"CC2|E1/6\": \"1F2 e0/2\", \"CC2|E1/7\": \"1F2 e0/3\", \"CC2|E1/8\": \"2F1 e0/2\", \"CC2|E1/9\": \"2F1 e0/3\", \"CC2|Et1/1\": \"CC1 E1/1\", \"CC2|Et1/10\": \"2F2 e0/2\", \"CC2|Et1/11\": \"2F2 e0/3\", \"CC2|Et1/12\": \"3F1 e0/2\", \"CC2|Et1/13\": \"3F1 e0/3\", \"CC2|Et1/14\": \"3F2 e0/2\", \"CC2|Et1/15\": \"3F2 e0/3\", \"CC2|Et1/16\": \"SRV1 E1/5\", \"CC2|Et1/17\": \"SRV2 E1/5\", \"CC2|Et1/18\": \"ASAv12 Ethernet1\", \"CC2|Et1/19\": \"ASAv12 Ethernet2\", \"CC2|Et1/2\": \"CC1 E1/2\", \"CC2|Et1/3\": \"CC1 E1/3\", \"CC2|Et1/4\": \"1F1 e0/2\", \"CC2|Et1/5\": \"1F1 e0/3\", \"CC2|Et1/6\": \"1F2 e0/2\", \"CC2|Et1/7\": \"1F2 e0/3\", \"CC2|Et1/8\": \"2F1 e0/2\", \"CC2|Et1/9\": \"2F1 e0/3\", \"CC2|Eth1/1\": \"CC1 E1/1\", \"CC2|Eth1/10\": \"2F2 e0/2\", \"CC2|Eth1/11\": \"2F2 e0/3\", \"CC2|Eth1/12\": \"3F1 e0/2\", \"CC2|Eth1/13\": \"3F1 e0/3\", \"CC2|Eth1/14\": \"3F2 e0/2\", \"CC2|Eth1/15\": \"3F2 e0/3\", \"CC2|Eth1/16\": \"SRV1 E1/5\", \"CC2|Eth1/17\": \"SRV2 E1/5\", \"CC2|Eth1/18\": \"ASAv12 Ethernet1\", \"CC2|Eth1/19\": \"ASAv12 Ethernet2\", \"CC2|Eth1/2\": \"CC1 E1/2\", \"CC2|Eth1/3\": \"CC1 E1/3\", \"CC2|Eth1/4\": \"1F1 e0/2\", \"CC2|Eth1/5\": \"1F1 e0/3\", \"CC2|Eth1/6\": \"1F2 e0/2\", \"CC2|Eth1/7\": \"1F2 e0/3\", \"CC2|Eth1/8\": \"2F1 e0/2\", \"CC2|Eth1/9\": \"2F1 e0/3\", \"CC2|Ethernet1/1\": \"CC1 E1/1\", \"CC2|Ethernet1/10\": \"2F2 e0/2\", \"CC2|Ethernet1/11\": \"2F2 e0/3\", \"CC2|Ethernet1/12\": \"3F1 e0/2\", \"CC2|Ethernet1/13\": \"3F1 e0/3\", \"CC2|Ethernet1/14\": \"3F2 e0/2\", \"CC2|Ethernet1/15\": \"3F2 e0/3\", \"CC2|Ethernet1/16\": \"SRV1 E1/5\", \"CC2|Ethernet1/17\": \"SRV2 E1/5\", \"CC2|Ethernet1/18\": \"ASAv12 Ethernet1\", \"CC2|Ethernet1/19\": \"ASAv12 Ethernet2\", \"CC2|Ethernet1/2\": \"CC1 E1/2\", \"CC2|Ethernet1/3\": \"CC1 E1/3\", \"CC2|Ethernet1/4\": \"1F1 e0/2\", \"CC2|Ethernet1/5\": \"1F1 e0/3\", \"CC2|Ethernet1/6\": \"1F2 e0/2\", \"CC2|Ethernet1/7\": \"1F2 e0/3\", \"CC2|Ethernet1/8\": \"2F1 e0/2\", \"CC2|Ethernet1/9\": \"2F1 e0/3\", \"ISP1|Et0/1\": \"WAN2 e1/1\", \"ISP1|Et1/0\": \"WAN1 e1/0\", \"ISP1|Eth0/1\": \"WAN2 e1/1\", \"ISP1|Eth1/0\": \"WAN1 e1/0\", \"ISP1|Ethernet0/1\": \"WAN2 e1/1\", \"ISP1|Ethernet1/0\": \"WAN1 e1/0\", \"ISP1|e0/1\": \"WAN2 e1/1\", \"ISP1|e1/0\": \"WAN1 e1/0\", \"ISP2|Et0/1\": \"WAN1 e1/1\", \"ISP2|Et1/0\": \"WAN2 e1/0\", \"ISP2|Eth0/1\": \"WAN1 e1/1\", \"ISP2|Eth1/0\": \"WAN2 e1/0\", \"ISP2|Ethernet0/1\": \"WAN1 e1/1\", \"ISP2|Ethernet1/0\": \"WAN2 e1/0\", \"ISP2|e0/1\": \"WAN1 e1/1\", \"ISP2|e1/0\": \"WAN2 e1/0\", \"NMS|ens35\": \"SRV1 E1/7\", \"SRV1|E1/1\": \"SRV2 E1/1\", \"SRV1|E1/2\": \"SRV2 E1/2\", \"SRV1|E1/3\": \"SRV2 E1/3\", \"SRV1|E1/4\": \"CC1 E1/16\", \"SRV1|E1/5\": \"CC2 E1/16\", \"SRV1|E1/7\": \"NMS ens35\", \"SRV1|Et1/1\": \"SRV2 E1/1\", \"SRV1|Et1/2\": \"SRV2 E1/2\", \"SRV1|Et1/3\": \"SRV2 E1/3\", \"SRV1|Et1/4\": \"CC1 E1/16\", \"SRV1|Et1/5\": \"CC2 E1/16\", \"SRV1|Et1/7\": \"NMS ens35\", \"SRV1|Eth1/1\": \"SRV2 E1/1\", \"SRV1|Eth1/2\": \"SRV2 E1/2\", \"SRV1|Eth1/3\": \"SRV2 E1/3\", \"SRV1|Eth1/4\": \"CC1 E1/16\", \"SRV1|Eth1/5\": \"CC2 E1/16\", \"SRV1|Eth1/7\": \"NMS ens35\", \"SRV1|Ethernet1/1\": \"SRV2 E1/1\", \"SRV1|Ethernet1/2\": \"SRV2 E1/2\", \"SRV1|Ethernet1/3\": \"SRV2 E1/3\", \"SRV1|Ethernet1/4\": \"CC1 E1/16\", \"SRV1|Ethernet1/5\": \"CC2 E1/16\", \"SRV1|Ethernet1/7\": \"NMS ens35\", \"SRV2|E1/1\": \"SRV1 E1/1\", \"SRV2|E1/2\": \"SRV1 E1/2\", \"SRV2|E1/3\": \"SRV1 E1/3\", \"SRV2|E1/4\": \"CC1 E1/17\", \"SRV2|E1/5\": \"CC2 E1/17\", \"SRV2|Et1/1\": \"SRV1 E1/1\", \"SRV2|Et1/2\": \"SRV1 E1/2\", \"SRV2|Et1/3\": \"SRV1 E1/3\", \"SRV2|Et1/4\": \"CC1 E1/17\", \"SRV2|Et1/5\": \"CC2 E1/17\", \"SRV2|Eth1/1\": \"SRV1 E1/1\", \"SRV2|Eth1/2\": \"SRV1 E1/2\", \"SRV2|Eth1/3\": \"SRV1 E1/3\", \"SRV2|Eth1/4\": \"CC1 E1/17\", \"SRV2|Eth1/5\": \"CC2 E1/17\", \"SRV2|Ethernet1/1\": \"SRV1 E1/1\", \"SRV2|Ethernet1/2\": \"SRV1 E1/2\", \"SRV2|Ethernet1/3\": \"SRV1 E1/3\", \"SRV2|Ethernet1/4\": \"CC1 E1/17\", \"SRV2|Ethernet1/5\": \"CC2 E1/17\", \"WAN1|Et0/0\": \"ASAv11 Ethernet0\", \"WAN1|Et0/1\": \"WAN2 e0/1\", \"WAN1|Et0/2\": \"WAN2 e0/2\", \"WAN1|Et0/3\": \"ASAv11 Ethernet3\", \"WAN1|Et1/0\": \"ISP1 e1/0\", \"WAN1|Et1/1\": \"ISP2 e0/1\", \"WAN1|Eth0/0\": \"ASAv11 Ethernet0\", \"WAN1|Eth0/1\": \"WAN2 e0/1\", \"WAN1|Eth0/2\": \"WAN2 e0/2\", \"WAN1|Eth0/3\": \"ASAv11 Ethernet3\", \"WAN1|Eth1/0\": \"ISP1 e1/0\", \"WAN1|Eth1/1\": \"ISP2 e0/1\", \"WAN1|Ethernet0/0\": \"ASAv11 Ethernet0\", \"WAN1|Ethernet0/1\": \"WAN2 e0/1\", \"WAN1|Ethernet0/2\": \"WAN2 e0/2\", \"WAN1|Ethernet0/3\": \"ASAv11 Ethernet3\", \"WAN1|Ethernet1/0\": \"ISP1 e1/0\", \"WAN1|Ethernet1/1\": \"ISP2 e0/1\", \"WAN1|e0/0\": \"ASAv11 Ethernet0\", \"WAN1|e0/1\": \"WAN2 e0/1\", \"WAN1|e0/2\": \"WAN2 e0/2\", \"WAN1|e0/3\": \"ASAv11 Ethernet3\", \"WAN1|e1/0\": \"ISP1 e1/0\", \"WAN1|e1/1\": \"ISP2 e0/1\", \"WAN2|Et0/0\": \"ASAv12 Ethernet0\", \"WAN2|Et0/1\": \"WAN1 e0/1\", \"WAN2|Et0/2\": \"WAN1 e0/2\", \"WAN2|Et0/3\": \"ASAv12 Ethernet3\", \"WAN2|Et1/0\": \"ISP2 e1/0\", \"WAN2|Et1/1\": \"ISP1 e0/1\", \"WAN2|Eth0/0\": \"ASAv12 Ethernet0\", \"WAN2|Eth0/1\": \"WAN1 e0/1\", \"WAN2|Eth0/2\": \"WAN1 e0/2\", \"WAN2|Eth0/3\": \"ASAv12 Ethernet3\", \"WAN2|Eth1/0\": \"ISP2 e1/0\", \"WAN2|Eth1/1\": \"ISP1 e0/1\", \"WAN2|Ethernet0/0\": \"ASAv12 Ethernet0\", \"WAN2|Ethernet0/1\": \"WAN1 e0/1\", \"WAN2|Ethernet0/2\": \"WAN1 e0/2\", \"WAN2|Ethernet0/3\": \"ASAv12 Ethernet3\", \"WAN2|Ethernet1/0\": \"ISP2 e1/0\", \"WAN2|Ethernet1/1\": \"ISP1 e0/1\", \"WAN2|e0/0\": \"ASAv12 Ethernet0\", \"WAN2|e0/1\": \"WAN1 e0/1\", \"WAN2|e0/2\": \"WAN1 e0/2\", \"WAN2|e0/3\": \"ASAv12 Ethernet3\", \"WAN2|e1/0\": \"ISP2 e1/0\", \"WAN2|e1/1\": \"ISP1 e0/1\"]\nbucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\ndata = from(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and (r._field == \"ifHCInOctets\" or r._field == \"ifHCOutOctets\"))\n  |> filter(fn: (r) => r.ifName =~ /^(Et|Eth|Ethernet|Gi|GigabitEthernet)[0-9]/ and r.ifName =~ /^(E1\\/1|E1\\/10|E1\\/11|E1\\/12|E1\\/13|E1\\/14|E1\\/15|E1\\/16|E1\\/17|E1\\/18|E1\\/19|E1\\/2|E1\\/3|E1\\/4|E1\\/5|E1\\/6|E1\\/7|E1\\/8|E1\\/9|Et0\\/0|Et0\\/1|Et0\\/2|Et0\\/3|Et1\\/0|Et1\\/1|Et1\\/10|Et1\\/11|Et1\\/12|Et1\\/13|Et1\\/14|Et1\\/15|Et1\\/16|Et1\\/17|Et1\\/18|Et1\\/19|Et1\\/2|Et1\\/3|Et1\\/4|Et1\\/5|Et1\\/6|Et1\\/7|Et1\\/8|Et1\\/9|Eth0\\/0|Eth0\\/1|Eth0\\/2|Eth0\\/3|Eth1\\/0|Eth1\\/1|Eth1\\/10|Eth1\\/11|Eth1\\/12|Eth1\\/13|Eth1\\/14|Eth1\\/15|Eth1\\/16|Eth1\\/17|Eth1\\/18|Eth1\\/19|Eth1\\/2|Eth1\\/3|Eth1\\/4|Eth1\\/5|Eth1\\/6|Eth1\\/7|Eth1\\/8|Eth1\\/9|Ethernet0|Ethernet0\\/0|Ethernet0\\/1|Ethernet0\\/2|Ethernet0\\/3|Ethernet1|Ethernet1\\/0|Ethernet1\\/1|Ethernet1\\/10|Ethernet1\\/11|Ethernet1\\/12|Ethernet1\\/13|Ethernet1\\/14|Ethernet1\\/15|Ethernet1\\/16|Ethernet1\\/17|Ethernet1\\/18|Ethernet1\\/19|Ethernet1\\/2|Ethernet1\\/3|Ethernet1\\/4|Ethernet1\\/5|Ethernet1\\/6|Ethernet1\\/7|Ethernet1\\/8|Ethernet1\\/9|Ethernet2|Ethernet3|Ethernet4|Ethernet5|FO|STATE|e0\\/0|e0\\/1|e0\\/2|e0\\/3|e1\\/0|e1\\/1|ens35)$/)\n  |> duplicate(column: \"_value\", as: \"raw\")\n  |> difference(keepFirst: false)\n  |> map(fn: (r) => ({r with _value: if \"${environment}\" == \"network\" and (r.device == \"CC1\" or r.device == \"CC2\" or r.device == \"SRV1\" or r.device == \"SRV2\") and r._value > 0 and r._value % 4294967296 == 0 then r._value / 4294967296 else r._value}))\n  |> elapsed(unit: 1s)\n  |> filter(fn: (r) => r.raw < 9223372036854775807 and r._value >= 0 and (r._value == 0 or r._value % 4294967296 != 0) and r.elapsed > 0)\n  |> map(fn: (r) => ({r with bytes: float(v: r._value), bps: float(v: r._value) * 8.0 / float(v: r.elapsed)}))\n  |> reduce(identity: {bytes: 0.0, bps: 0.0}, fn: (r, accumulator) => ({bytes: accumulator.bytes + r.bytes, bps: r.bps}))\n  |> group()\n  |> map(fn: (r) => ({port: r.ifName, dir: if r._field == \"ifHCInOctets\" then \"in\" else \"out\", bytes: r.bytes, bps: r.bps}))\na = data |> map(fn: (r) => ({port: r.port, _field: \"bps_\" + r.dir, _value: r.bps}))\nb = data |> map(fn: (r) => ({port: r.port, _field: \"bytes_\" + r.dir, _value: r.bytes}))\nd = from(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and r._field == \"ifHighSpeed\" and r.ifName =~ /^(E1\\/1|E1\\/10|E1\\/11|E1\\/12|E1\\/13|E1\\/14|E1\\/15|E1\\/16|E1\\/17|E1\\/18|E1\\/19|E1\\/2|E1\\/3|E1\\/4|E1\\/5|E1\\/6|E1\\/7|E1\\/8|E1\\/9|Et0\\/0|Et0\\/1|Et0\\/2|Et0\\/3|Et1\\/0|Et1\\/1|Et1\\/10|Et1\\/11|Et1\\/12|Et1\\/13|Et1\\/14|Et1\\/15|Et1\\/16|Et1\\/17|Et1\\/18|Et1\\/19|Et1\\/2|Et1\\/3|Et1\\/4|Et1\\/5|Et1\\/6|Et1\\/7|Et1\\/8|Et1\\/9|Eth0\\/0|Eth0\\/1|Eth0\\/2|Eth0\\/3|Eth1\\/0|Eth1\\/1|Eth1\\/10|Eth1\\/11|Eth1\\/12|Eth1\\/13|Eth1\\/14|Eth1\\/15|Eth1\\/16|Eth1\\/17|Eth1\\/18|Eth1\\/19|Eth1\\/2|Eth1\\/3|Eth1\\/4|Eth1\\/5|Eth1\\/6|Eth1\\/7|Eth1\\/8|Eth1\\/9|Ethernet0|Ethernet0\\/0|Ethernet0\\/1|Ethernet0\\/2|Ethernet0\\/3|Ethernet1|Ethernet1\\/0|Ethernet1\\/1|Ethernet1\\/10|Ethernet1\\/11|Ethernet1\\/12|Ethernet1\\/13|Ethernet1\\/14|Ethernet1\\/15|Ethernet1\\/16|Ethernet1\\/17|Ethernet1\\/18|Ethernet1\\/19|Ethernet1\\/2|Ethernet1\\/3|Ethernet1\\/4|Ethernet1\\/5|Ethernet1\\/6|Ethernet1\\/7|Ethernet1\\/8|Ethernet1\\/9|Ethernet2|Ethernet3|Ethernet4|Ethernet5|FO|STATE|e0\\/0|e0\\/1|e0\\/2|e0\\/3|e1\\/0|e1\\/1|ens35)$/)\n  |> group(columns: [\"ifName\"])\n  |> last()\n  |> group()\n  |> map(fn: (r) => ({port: r.ifName, _field: \"speed\", _value: float(v: r._value)}))\nc = from(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and r._field == \"ifOperStatus\" and r.ifName =~ /^(E1\\/1|E1\\/10|E1\\/11|E1\\/12|E1\\/13|E1\\/14|E1\\/15|E1\\/16|E1\\/17|E1\\/18|E1\\/19|E1\\/2|E1\\/3|E1\\/4|E1\\/5|E1\\/6|E1\\/7|E1\\/8|E1\\/9|Et0\\/0|Et0\\/1|Et0\\/2|Et0\\/3|Et1\\/0|Et1\\/1|Et1\\/10|Et1\\/11|Et1\\/12|Et1\\/13|Et1\\/14|Et1\\/15|Et1\\/16|Et1\\/17|Et1\\/18|Et1\\/19|Et1\\/2|Et1\\/3|Et1\\/4|Et1\\/5|Et1\\/6|Et1\\/7|Et1\\/8|Et1\\/9|Eth0\\/0|Eth0\\/1|Eth0\\/2|Eth0\\/3|Eth1\\/0|Eth1\\/1|Eth1\\/10|Eth1\\/11|Eth1\\/12|Eth1\\/13|Eth1\\/14|Eth1\\/15|Eth1\\/16|Eth1\\/17|Eth1\\/18|Eth1\\/19|Eth1\\/2|Eth1\\/3|Eth1\\/4|Eth1\\/5|Eth1\\/6|Eth1\\/7|Eth1\\/8|Eth1\\/9|Ethernet0|Ethernet0\\/0|Ethernet0\\/1|Ethernet0\\/2|Ethernet0\\/3|Ethernet1|Ethernet1\\/0|Ethernet1\\/1|Ethernet1\\/10|Ethernet1\\/11|Ethernet1\\/12|Ethernet1\\/13|Ethernet1\\/14|Ethernet1\\/15|Ethernet1\\/16|Ethernet1\\/17|Ethernet1\\/18|Ethernet1\\/19|Ethernet1\\/2|Ethernet1\\/3|Ethernet1\\/4|Ethernet1\\/5|Ethernet1\\/6|Ethernet1\\/7|Ethernet1\\/8|Ethernet1\\/9|Ethernet2|Ethernet3|Ethernet4|Ethernet5|FO|STATE|e0\\/0|e0\\/1|e0\\/2|e0\\/3|e1\\/0|e1\\/1|ens35)$/)\n  |> group(columns: [\"ifName\"])\n  |> last()\n  |> group()\n  |> map(fn: (r) => ({port: r.ifName, _field: \"oper\", _value: float(v: r._value)}))\nunion(tables: [a, b, c, d])\n  |> group()\n  |> pivot(rowKey: [\"port\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({r with util: if exists r.speed and r.speed > 0.0 then (if exists r.bps_in and exists r.bps_out and r.bps_out > r.bps_in then r.bps_out else if exists r.bps_in then r.bps_in else if exists r.bps_out then r.bps_out else 0.0) / (r.speed * 1000000.0) * 100.0 else -1.0}))\n  |> map(fn: (r) => ({r with peer: dict.get(dict: nb, key: \"${device}|\" + r.port, default: \"\")}))\n  |> filter(fn: (r) => r.peer != \"\")\n  |> sort(columns: [\"port\"])\n  |> keep(columns: [\"port\", \"peer\", \"oper\", \"bps_in\", \"bps_out\", \"util\", \"speed\", \"bytes_in\", \"bytes_out\"])\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "port": 0,
+              "peer": 1,
+              "oper": 2,
+              "speed": 3,
+              "bps_in": 4,
+              "bps_out": 5,
+              "util": 6,
+              "bytes_in": 7,
+              "bytes_out": 8
+            },
+            "renameByName": {
+              "port": "내 포트",
+              "peer": "상대 장비·포트",
+              "oper": "상태",
+              "speed": "링크 속도",
+              "bps_in": "현재 수신",
+              "bps_out": "현재 송신",
+              "util": "사용률",
+              "bytes_in": "누적 수신",
+              "bytes_out": "누적 송신"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Port-channel 멤버별 bps",
+      "description": "topology-links.csv의 bundle 기준(Port-channel 합계 + 멤버). 멤버 선이 한쪽으로 몰리면 해시 불균형, 0이면 멤버 이탈을 의심한다.",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "custom": {
+            "insertNulls": 120000,
+            "spanNulls": false,
+            "showPoints": "never",
+            "lineWidth": 1
+          },
+          "noValue": "이 장비에 Port-channel 멤버 데이터 없음(연결표에 없거나 SNMP 표본 없음)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nfrom(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and r.ifName =~ /^(E1\\/1|E1\\/10|E1\\/11|E1\\/12|E1\\/13|E1\\/14|E1\\/15|E1\\/16|E1\\/17|E1\\/18|E1\\/19|E1\\/2|E1\\/3|E1\\/4|E1\\/5|E1\\/6|E1\\/7|E1\\/8|E1\\/9|Eth0\\/0|Eth0\\/1|Eth0\\/2|Eth0\\/3|Eth1\\/1|Eth1\\/10|Eth1\\/11|Eth1\\/12|Eth1\\/13|Eth1\\/14|Eth1\\/15|Eth1\\/16|Eth1\\/17|Eth1\\/18|Eth1\\/19|Eth1\\/2|Eth1\\/3|Eth1\\/4|Eth1\\/5|Eth1\\/6|Eth1\\/7|Eth1\\/8|Eth1\\/9|Ethernet0|Ethernet0\\/0|Ethernet0\\/1|Ethernet0\\/2|Ethernet0\\/3|Ethernet1|Ethernet1\\/1|Ethernet1\\/10|Ethernet1\\/11|Ethernet1\\/12|Ethernet1\\/13|Ethernet1\\/14|Ethernet1\\/15|Ethernet1\\/16|Ethernet1\\/17|Ethernet1\\/18|Ethernet1\\/19|Ethernet1\\/2|Ethernet1\\/3|Ethernet1\\/4|Ethernet1\\/5|Ethernet1\\/6|Ethernet1\\/7|Ethernet1\\/8|Ethernet1\\/9|Ethernet2|Ethernet3|Po1|Po11|Po12|Po13|Po14|Po15|Po16|Po2|Po20|Po200|Po30|Port-channel1|Port-channel11|Port-channel12|Port-channel13|Port-channel14|Port-channel15|Port-channel16|Port-channel2|Port-channel20|Port-channel200|Port-channel30|e0\\/0|e0\\/1|e0\\/2|e0\\/3|port-channel1|port-channel11|port-channel12|port-channel13|port-channel14|port-channel15|port-channel16|port-channel2|port-channel20|port-channel200|port-channel30)$/ and (r._field == \"ifHCInOctets\" or r._field == \"ifHCOutOctets\"))\n  |> map(fn: (r) => ({r with bundle: if r.device == \"1F1\" and (r.ifName == \"Eth0/0\" or r.ifName == \"Eth0/1\" or r.ifName == \"Eth0/2\" or r.ifName == \"Eth0/3\" or r.ifName == \"Ethernet0/0\" or r.ifName == \"Ethernet0/1\" or r.ifName == \"Ethernet0/2\" or r.ifName == \"Ethernet0/3\" or r.ifName == \"Po11\" or r.ifName == \"Port-channel11\" or r.ifName == \"e0/0\" or r.ifName == \"e0/1\" or r.ifName == \"e0/2\" or r.ifName == \"e0/3\" or r.ifName == \"port-channel11\") then \"Po11\" else if r.device == \"1F2\" and (r.ifName == \"Eth0/0\" or r.ifName == \"Eth0/1\" or r.ifName == \"Eth0/2\" or r.ifName == \"Eth0/3\" or r.ifName == \"Ethernet0/0\" or r.ifName == \"Ethernet0/1\" or r.ifName == \"Ethernet0/2\" or r.ifName == \"Ethernet0/3\" or r.ifName == \"Po12\" or r.ifName == \"Port-channel12\" or r.ifName == \"e0/0\" or r.ifName == \"e0/1\" or r.ifName == \"e0/2\" or r.ifName == \"e0/3\" or r.ifName == \"port-channel12\") then \"Po12\" else if r.device == \"2F1\" and (r.ifName == \"Eth0/0\" or r.ifName == \"Eth0/1\" or r.ifName == \"Eth0/2\" or r.ifName == \"Eth0/3\" or r.ifName == \"Ethernet0/0\" or r.ifName == \"Ethernet0/1\" or r.ifName == \"Ethernet0/2\" or r.ifName == \"Ethernet0/3\" or r.ifName == \"Po13\" or r.ifName == \"Port-channel13\" or r.ifName == \"e0/0\" or r.ifName == \"e0/1\" or r.ifName == \"e0/2\" or r.ifName == \"e0/3\" or r.ifName == \"port-channel13\") then \"Po13\" else if r.device == \"2F2\" and (r.ifName == \"Eth0/0\" or r.ifName == \"Eth0/1\" or r.ifName == \"Eth0/2\" or r.ifName == \"Eth0/3\" or r.ifName == \"Ethernet0/0\" or r.ifName == \"Ethernet0/1\" or r.ifName == \"Ethernet0/2\" or r.ifName == \"Ethernet0/3\" or r.ifName == \"Po14\" or r.ifName == \"Port-channel14\" or r.ifName == \"e0/0\" or r.ifName == \"e0/1\" or r.ifName == \"e0/2\" or r.ifName == \"e0/3\" or r.ifName == \"port-channel14\") then \"Po14\" else if r.device == \"3F1\" and (r.ifName == \"Eth0/0\" or r.ifName == \"Eth0/1\" or r.ifName == \"Eth0/2\" or r.ifName == \"Eth0/3\" or r.ifName == \"Ethernet0/0\" or r.ifName == \"Ethernet0/1\" or r.ifName == \"Ethernet0/2\" or r.ifName == \"Ethernet0/3\" or r.ifName == \"Po15\" or r.ifName == \"Port-channel15\" or r.ifName == \"e0/0\" or r.ifName == \"e0/1\" or r.ifName == \"e0/2\" or r.ifName == \"e0/3\" or r.ifName == \"port-channel15\") then \"Po15\" else if r.device == \"3F2\" and (r.ifName == \"Eth0/0\" or r.ifName == \"Eth0/1\" or r.ifName == \"Eth0/2\" or r.ifName == \"Eth0/3\" or r.ifName == \"Ethernet0/0\" or r.ifName == \"Ethernet0/1\" or r.ifName == \"Ethernet0/2\" or r.ifName == \"Ethernet0/3\" or r.ifName == \"Po16\" or r.ifName == \"Port-channel16\" or r.ifName == \"e0/0\" or r.ifName == \"e0/1\" or r.ifName == \"e0/2\" or r.ifName == \"e0/3\" or r.ifName == \"port-channel16\") then \"Po16\" else if r.device == \"ASAv11\" and (r.ifName == \"Ethernet0\" or r.ifName == \"Ethernet3\" or r.ifName == \"Po2\" or r.ifName == \"Port-channel2\" or r.ifName == \"port-channel2\") then \"Po2\" else if r.device == \"ASAv11\" and (r.ifName == \"Ethernet1\" or r.ifName == \"Ethernet2\" or r.ifName == \"Po30\" or r.ifName == \"Port-channel30\" or r.ifName == \"port-channel30\") then \"Po30\" else if r.device == \"ASAv12\" and (r.ifName == \"Ethernet0\" or r.ifName == \"Ethernet3\" or r.ifName == \"Po2\" or r.ifName == \"Port-channel2\" or r.ifName == \"port-channel2\") then \"Po2\" else if r.device == \"ASAv12\" and (r.ifName == \"Ethernet1\" or r.ifName == \"Ethernet2\" or r.ifName == \"Po30\" or r.ifName == \"Port-channel30\" or r.ifName == \"port-channel30\") then \"Po30\" else if r.device == \"CC1\" and (r.ifName == \"E1/1\" or r.ifName == \"E1/2\" or r.ifName == \"E1/3\" or r.ifName == \"Eth1/1\" or r.ifName == \"Eth1/2\" or r.ifName == \"Eth1/3\" or r.ifName == \"Ethernet1/1\" or r.ifName == \"Ethernet1/2\" or r.ifName == \"Ethernet1/3\" or r.ifName == \"Po1\" or r.ifName == \"Port-channel1\" or r.ifName == \"port-channel1\") then \"Po1\" else if r.device == \"CC1\" and (r.ifName == \"E1/4\" or r.ifName == \"E1/5\" or r.ifName == \"Eth1/4\" or r.ifName == \"Eth1/5\" or r.ifName == \"Ethernet1/4\" or r.ifName == \"Ethernet1/5\" or r.ifName == \"Po11\" or r.ifName == \"Port-channel11\" or r.ifName == \"port-channel11\") then \"Po11\" else if r.device == \"CC1\" and (r.ifName == \"E1/6\" or r.ifName == \"E1/7\" or r.ifName == \"Eth1/6\" or r.ifName == \"Eth1/7\" or r.ifName == \"Ethernet1/6\" or r.ifName == \"Ethernet1/7\" or r.ifName == \"Po12\" or r.ifName == \"Port-channel12\" or r.ifName == \"port-channel12\") then \"Po12\" else if r.device == \"CC1\" and (r.ifName == \"E1/8\" or r.ifName == \"E1/9\" or r.ifName == \"Eth1/8\" or r.ifName == \"Eth1/9\" or r.ifName == \"Ethernet1/8\" or r.ifName == \"Ethernet1/9\" or r.ifName == \"Po13\" or r.ifName == \"Port-channel13\" or r.ifName == \"port-channel13\") then \"Po13\" else if r.device == \"CC1\" and (r.ifName == \"E1/10\" or r.ifName == \"E1/11\" or r.ifName == \"Eth1/10\" or r.ifName == \"Eth1/11\" or r.ifName == \"Ethernet1/10\" or r.ifName == \"Ethernet1/11\" or r.ifName == \"Po14\" or r.ifName == \"Port-channel14\" or r.ifName == \"port-channel14\") then \"Po14\" else if r.device == \"CC1\" and (r.ifName == \"E1/12\" or r.ifName == \"E1/13\" or r.ifName == \"Eth1/12\" or r.ifName == \"Eth1/13\" or r.ifName == \"Ethernet1/12\" or r.ifName == \"Ethernet1/13\" or r.ifName == \"Po15\" or r.ifName == \"Port-channel15\" or r.ifName == \"port-channel15\") then \"Po15\" else if r.device == \"CC1\" and (r.ifName == \"E1/14\" or r.ifName == \"E1/15\" or r.ifName == \"Eth1/14\" or r.ifName == \"Eth1/15\" or r.ifName == \"Ethernet1/14\" or r.ifName == \"Ethernet1/15\" or r.ifName == \"Po16\" or r.ifName == \"Port-channel16\" or r.ifName == \"port-channel16\") then \"Po16\" else if r.device == \"CC1\" and (r.ifName == \"E1/16\" or r.ifName == \"E1/17\" or r.ifName == \"Eth1/16\" or r.ifName == \"Eth1/17\" or r.ifName == \"Ethernet1/16\" or r.ifName == \"Ethernet1/17\" or r.ifName == \"Po20\" or r.ifName == \"Port-channel20\" or r.ifName == \"port-channel20\") then \"Po20\" else if r.device == \"CC1\" and (r.ifName == \"E1/18\" or r.ifName == \"E1/19\" or r.ifName == \"Eth1/18\" or r.ifName == \"Eth1/19\" or r.ifName == \"Ethernet1/18\" or r.ifName == \"Ethernet1/19\" or r.ifName == \"Po30\" or r.ifName == \"Port-channel30\" or r.ifName == \"port-channel30\") then \"Po30\" else if r.device == \"CC2\" and (r.ifName == \"E1/1\" or r.ifName == \"E1/2\" or r.ifName == \"E1/3\" or r.ifName == \"Eth1/1\" or r.ifName == \"Eth1/2\" or r.ifName == \"Eth1/3\" or r.ifName == \"Ethernet1/1\" or r.ifName == \"Ethernet1/2\" or r.ifName == \"Ethernet1/3\" or r.ifName == \"Po1\" or r.ifName == \"Port-channel1\" or r.ifName == \"port-channel1\") then \"Po1\" else if r.device == \"CC2\" and (r.ifName == \"E1/4\" or r.ifName == \"E1/5\" or r.ifName == \"Eth1/4\" or r.ifName == \"Eth1/5\" or r.ifName == \"Ethernet1/4\" or r.ifName == \"Ethernet1/5\" or r.ifName == \"Po11\" or r.ifName == \"Port-channel11\" or r.ifName == \"port-channel11\") then \"Po11\" else if r.device == \"CC2\" and (r.ifName == \"E1/6\" or r.ifName == \"E1/7\" or r.ifName == \"Eth1/6\" or r.ifName == \"Eth1/7\" or r.ifName == \"Ethernet1/6\" or r.ifName == \"Ethernet1/7\" or r.ifName == \"Po12\" or r.ifName == \"Port-channel12\" or r.ifName == \"port-channel12\") then \"Po12\" else if r.device == \"CC2\" and (r.ifName == \"E1/8\" or r.ifName == \"E1/9\" or r.ifName == \"Eth1/8\" or r.ifName == \"Eth1/9\" or r.ifName == \"Ethernet1/8\" or r.ifName == \"Ethernet1/9\" or r.ifName == \"Po13\" or r.ifName == \"Port-channel13\" or r.ifName == \"port-channel13\") then \"Po13\" else if r.device == \"CC2\" and (r.ifName == \"E1/10\" or r.ifName == \"E1/11\" or r.ifName == \"Eth1/10\" or r.ifName == \"Eth1/11\" or r.ifName == \"Ethernet1/10\" or r.ifName == \"Ethernet1/11\" or r.ifName == \"Po14\" or r.ifName == \"Port-channel14\" or r.ifName == \"port-channel14\") then \"Po14\" else if r.device == \"CC2\" and (r.ifName == \"E1/12\" or r.ifName == \"E1/13\" or r.ifName == \"Eth1/12\" or r.ifName == \"Eth1/13\" or r.ifName == \"Ethernet1/12\" or r.ifName == \"Ethernet1/13\" or r.ifName == \"Po15\" or r.ifName == \"Port-channel15\" or r.ifName == \"port-channel15\") then \"Po15\" else if r.device == \"CC2\" and (r.ifName == \"E1/14\" or r.ifName == \"E1/15\" or r.ifName == \"Eth1/14\" or r.ifName == \"Eth1/15\" or r.ifName == \"Ethernet1/14\" or r.ifName == \"Ethernet1/15\" or r.ifName == \"Po16\" or r.ifName == \"Port-channel16\" or r.ifName == \"port-channel16\") then \"Po16\" else if r.device == \"CC2\" and (r.ifName == \"E1/16\" or r.ifName == \"E1/17\" or r.ifName == \"Eth1/16\" or r.ifName == \"Eth1/17\" or r.ifName == \"Ethernet1/16\" or r.ifName == \"Ethernet1/17\" or r.ifName == \"Po20\" or r.ifName == \"Port-channel20\" or r.ifName == \"port-channel20\") then \"Po20\" else if r.device == \"CC2\" and (r.ifName == \"E1/18\" or r.ifName == \"E1/19\" or r.ifName == \"Eth1/18\" or r.ifName == \"Eth1/19\" or r.ifName == \"Ethernet1/18\" or r.ifName == \"Ethernet1/19\" or r.ifName == \"Po30\" or r.ifName == \"Port-channel30\" or r.ifName == \"port-channel30\") then \"Po30\" else if r.device == \"SRV1\" and (r.ifName == \"E1/4\" or r.ifName == \"E1/5\" or r.ifName == \"Eth1/4\" or r.ifName == \"Eth1/5\" or r.ifName == \"Ethernet1/4\" or r.ifName == \"Ethernet1/5\" or r.ifName == \"Po20\" or r.ifName == \"Port-channel20\" or r.ifName == \"port-channel20\") then \"Po20\" else if r.device == \"SRV1\" and (r.ifName == \"E1/1\" or r.ifName == \"E1/2\" or r.ifName == \"E1/3\" or r.ifName == \"Eth1/1\" or r.ifName == \"Eth1/2\" or r.ifName == \"Eth1/3\" or r.ifName == \"Ethernet1/1\" or r.ifName == \"Ethernet1/2\" or r.ifName == \"Ethernet1/3\" or r.ifName == \"Po200\" or r.ifName == \"Port-channel200\" or r.ifName == \"port-channel200\") then \"Po200\" else if r.device == \"SRV2\" and (r.ifName == \"E1/4\" or r.ifName == \"E1/5\" or r.ifName == \"Eth1/4\" or r.ifName == \"Eth1/5\" or r.ifName == \"Ethernet1/4\" or r.ifName == \"Ethernet1/5\" or r.ifName == \"Po20\" or r.ifName == \"Port-channel20\" or r.ifName == \"port-channel20\") then \"Po20\" else if r.device == \"SRV2\" and (r.ifName == \"E1/1\" or r.ifName == \"E1/2\" or r.ifName == \"E1/3\" or r.ifName == \"Eth1/1\" or r.ifName == \"Eth1/2\" or r.ifName == \"Eth1/3\" or r.ifName == \"Ethernet1/1\" or r.ifName == \"Ethernet1/2\" or r.ifName == \"Ethernet1/3\" or r.ifName == \"Po200\" or r.ifName == \"Port-channel200\" or r.ifName == \"port-channel200\") then \"Po200\" else if r.device == \"WAN1\" and (r.ifName == \"Eth0/1\" or r.ifName == \"Eth0/2\" or r.ifName == \"Ethernet0/1\" or r.ifName == \"Ethernet0/2\" or r.ifName == \"Po1\" or r.ifName == \"Port-channel1\" or r.ifName == \"e0/1\" or r.ifName == \"e0/2\" or r.ifName == \"port-channel1\") then \"Po1\" else if r.device == \"WAN1\" and (r.ifName == \"Eth0/0\" or r.ifName == \"Eth0/3\" or r.ifName == \"Ethernet0/0\" or r.ifName == \"Ethernet0/3\" or r.ifName == \"Po2\" or r.ifName == \"Port-channel2\" or r.ifName == \"e0/0\" or r.ifName == \"e0/3\" or r.ifName == \"port-channel2\") then \"Po2\" else if r.device == \"WAN2\" and (r.ifName == \"Eth0/1\" or r.ifName == \"Eth0/2\" or r.ifName == \"Ethernet0/1\" or r.ifName == \"Ethernet0/2\" or r.ifName == \"Po1\" or r.ifName == \"Port-channel1\" or r.ifName == \"e0/1\" or r.ifName == \"e0/2\" or r.ifName == \"port-channel1\") then \"Po1\" else if r.device == \"WAN2\" and (r.ifName == \"Eth0/0\" or r.ifName == \"Eth0/3\" or r.ifName == \"Ethernet0/0\" or r.ifName == \"Ethernet0/3\" or r.ifName == \"Po2\" or r.ifName == \"Port-channel2\" or r.ifName == \"e0/0\" or r.ifName == \"e0/3\" or r.ifName == \"port-channel2\") then \"Po2\" else \"\"}))\n  |> filter(fn: (r) => r.bundle != \"\")\n  |> duplicate(column: \"_value\", as: \"raw\")\n  |> difference(keepFirst: false)\n  |> map(fn: (r) => ({r with _value: if \"${environment}\" == \"network\" and (r.device == \"CC1\" or r.device == \"CC2\" or r.device == \"SRV1\" or r.device == \"SRV2\") and r._value > 0 and r._value % 4294967296 == 0 then r._value / 4294967296 else r._value}))\n  |> elapsed(unit: 1s)\n  |> filter(fn: (r) => r.raw < 9223372036854775807 and r._value >= 0 and (r._value == 0 or r._value % 4294967296 != 0) and r.elapsed > 0)\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 8.0 / float(v: r.elapsed), series: r.bundle + \" · \" + r.ifName + (if r._field == \"ifHCInOctets\" then \" in\" else \" out\")}))\n  |> group(columns: [\"series\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "오류·드롭 추이 (폴링 간 증가량)",
+      "description": "늘어난 시점만 막대로(0은 그리지 않음). 위 '인터페이스'로 포트를 좁힌다. 한 폴링(30초)에 100만 넘게 늘면 카운터 이상으로 보고 뺀다.",
+      "gridPos": {
+        "h": 8,
+        "w": 14,
+        "x": 0,
+        "y": 18
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 0,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "noValue": "이 기간 오류·드롭 증가 없음 (SNMP 표본이 없어도 비어 보임)"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nfrom(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and r.ifName =~ /^${interface:regex}$/ and (r._field == \"ifInErrors\" or r._field == \"ifOutErrors\" or r._field == \"ifInDiscards\" or r._field == \"ifOutDiscards\"))\n  |> difference(nonNegative: true, keepFirst: false)\n  |> filter(fn: (r) => r._value < 1000000)\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r.ifName + \" \" + r._field}))\n  |> group(columns: [\"series\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false)\n  |> filter(fn: (r) => r._value > 0)\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "카운터 상태 (counter_suspect 구분)",
+      "description": "Octets 표본 판정. 정상이 아닌 표본은 bps 그래프에서 빠진다. 2^32 단위(NX-OS)는 보정해서 그리므로 정상 취급.",
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 14,
+        "y": 18
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "SNMP 데이터 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "판정"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "정상": {
+                        "color": "green",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "2\\^32 단위\\(NX-OS.*",
+                      "result": {
+                        "color": "blue",
+                        "index": 2
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "counter_.*",
+                      "result": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "network-influxdb"
+          },
+          "query": "bucket = if \"${environment}\" == \"synthetic\" then \"nms_synthetic\" else \"network-snmp\"\nfrom(bucket: bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"snmp_interface\" and r.device == \"${device}\" and r.ifName =~ /^${interface:regex}$/ and (r._field == \"ifHCInOctets\" or r._field == \"ifHCOutOctets\"))\n  |> duplicate(column: \"_value\", as: \"raw\")\n  |> difference(keepFirst: false)\n  |> map(fn: (r) => ({ifName: r.ifName, field: r._field, _value: 1, verdict: if r.raw >= 9223372036854775807 then \"counter_invalid (int64 최댓값)\" else if r._value < 0 then \"counter_reset\" else if r._value != 0 and r._value % 4294967296 == 0 then (if \"${environment}\" == \"network\" and (r.device == \"CC1\" or r.device == \"CC2\" or r.device == \"SRV1\" or r.device == \"SRV2\") then \"2^32 단위(NX-OS, ÷2^32 보정해 그림)\" else \"counter_suspect (2^32 단위 증가)\") else \"정상\"}))\n  |> group(columns: [\"ifName\", \"field\", \"verdict\"])\n  |> sum()\n  |> group()\n  |> rename(columns: {ifName: \"인터페이스\", field: \"카운터\", verdict: \"판정\", _value: \"표본 수\"})\n"
+        }
+      ],
+      "datasource": {
+        "type": "influxdb",
+        "uid": "network-influxdb"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "인터페이스": 0,
+              "카운터": 1,
+              "판정": 2,
+              "표본 수": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "text",
+      "title": "수집 미구성(후속 확장)",
+      "gridPos": {
+        "h": 2,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Top Talker · IP·서비스별 통신**: 수집 미구성(후속 확장). SNMP 카운터로는 알 수 없고 NetFlow·SPAN 수집은 초기 범위에서 제외했다 (README \"NetFlow\" 문단). 0이나 빈 그래프 대신 미구성임을 표시한다."
+      }
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

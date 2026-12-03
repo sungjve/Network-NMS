@@ -1,0 +1,12 @@
+name: snmp_member_down_po_traffic
+description: CC1 E1/4(Po11 멤버) 단일 Down을 SNMP 근거와 함께 본다. 대상 포트는 SNMP 상태가 Syslog와 일치하고 트래픽이 끊기지만, CC1 Port-channel11 전체 트래픽은 남은 멤버로 유지된다.
+options:
+  snmp: {enabled: true, poll_phase_sec: {CC1: 10}}
+events:
+  - {at: 0, port_down: {device: CC1, port: E1/4}}
+expect:
+  incidents: 1
+  kinds_statuses: [[redundancy_degraded, open]]
+  snmp:
+    - {device: CC1, if: E1/4, role: target, syslog_vs_snmp: consistent, traffic_change: stopped, oper_after: 2}
+    - {device: CC1, if: Po11, role: bundle, traffic_change: maintained, oper_after: 1}

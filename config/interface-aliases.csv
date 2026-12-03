@@ -1,0 +1,15 @@
+device,alias,interface,source,verified_at
+ASAv11,outside_a,Port-channel2,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv11,INSIDE,Port-channel1,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv11,DEV,Port-channel1,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv11,GUEST,Port-channel1,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv11,MGMT,Port-channel1,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv11,FO,Ethernet4,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv11,STATE,Ethernet5,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv12,outside_a,Port-channel2,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv12,INSIDE,Port-channel1,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv12,DEV,Port-channel1,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv12,GUEST,Port-channel1,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv12,MGMT,Port-channel1,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv12,FO,Ethernet4,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28
+ASAv12,STATE,Ethernet5,ASA show run 2026-11-28 (nameif / failover interface; SNMP ifName),2026-11-28

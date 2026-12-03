@@ -1,0 +1,1065 @@
+{
+  "uid": "nms-logs",
+  "title": "NMS 3. 로그·진단",
+  "description": "수준별 비율·로그 수·AI 분석 횟수, 이벤트 종류, Syslog, ASA 차단(VRF 정책). 숫자를 누르면 그 수준 로그만 본다.",
+  "tags": [
+    "nms"
+  ],
+  "timezone": "Asia/Seoul",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "nms"
+      ],
+      "asDropdown": true,
+      "title": "NMS 대시보드",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "environment",
+        "label": "환경",
+        "query": "network,synthetic",
+        "current": {
+          "selected": true,
+          "text": "network",
+          "value": "network"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "network",
+            "value": "network"
+          },
+          {
+            "selected": false,
+            "text": "synthetic",
+            "value": "synthetic"
+          }
+        ],
+        "description": "network: 실제 장비(Loki source_kind=network, InfluxDB network-snmp). synthetic: 합성 시나리오(source_kind=synthetic, nms_synthetic)."
+      },
+      {
+        "type": "query",
+        "name": "device",
+        "label": "장비",
+        "datasource": {
+          "type": "loki",
+          "uid": "network-loki"
+        },
+        "query": "label_values({source_kind=\"$environment\"}, device)",
+        "definition": "label_values({source_kind=\"$environment\"}, device)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "type": "custom",
+        "name": "role",
+        "label": "역할",
+        "query": "전체 : .+,core : core,access : access,wan : wan,firewall : firewall,server-sw : server-sw",
+        "current": {
+          "selected": true,
+          "text": "전체",
+          "value": ".+"
+        }
+      },
+      {
+        "type": "custom",
+        "name": "level",
+        "label": "수준",
+        "query": "전체 : .+,critical·error : critical|error,warning : warning,info·debug : info|debug,ASA 차단(deny) : deny,critical : critical,error : error,info : info",
+        "current": {
+          "selected": true,
+          "text": "전체",
+          "value": ".+"
+        },
+        "description": "deny = ASA ACL 차단(106014·106023·106100). 정책이 막은 것이라 error보다 낮게 따로 본다."
+      },
+      {
+        "type": "textbox",
+        "name": "event",
+        "label": "이벤트(정규식)",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "description": "예: IF_DOWN|LINK_FAILURE, ASA-1-104001"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "piechart",
+      "title": "수준별 비율",
+      "description": "Syslog 심각도(%FAC-<0~7>-): critical 0~2, error 3, warning 4, info 5~6, debug 7. deny = ASA ACL 차단(심각도와 상관없이). unknown = 메시지 코드 없음. 조각을 누르면 그 수준만 본다.",
+      "gridPos": {
+        "h": 9,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "links": [
+            {
+              "title": "이 수준 로그만",
+              "url": "/d/nms-logs/?${__url_time_range}&var-environment=${environment}&var-level=${__field.labels.level}&var-role=${role}",
+              "targetBlank": false
+            }
+          ],
+          "noValue": "이 기간·조건에 로그 없음"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "critical"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "error"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "warning"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "deny"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "info"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "debug"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5a5a5a"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": [
+            "sum"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single"
+        },
+        "displayLabels": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum by (level) (count_over_time({source_kind=\"$environment\", device=~\"$device\"} |~ \"$event\" | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` | role=~\"$role\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | level=~\"$level\" [$__interval]))",
+          "queryType": "range",
+          "editorMode": "code",
+          "legendFormat": "{{level}}"
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "로그 수 · AI 분석 횟수",
+      "description": "이 기간·장비·역할 조건의 줄 수. 숫자를 누르면 아래 Syslog가 그 수준만 보여 준다. AI 분석 횟수 = 저장된 AI 결과 수(사건 묶음마다 대표 1번, 사건 이력 기준, 장비·역할 조건과 무관).",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 6,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "전체 로그"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "이 수준 로그 보기",
+                    "url": "/d/nms-logs/?${__url_time_range}&var-environment=${environment}&var-level=.+&var-role=${role}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "위험 (critical·error)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "이 수준 로그 보기",
+                    "url": "/d/nms-logs/?${__url_time_range}&var-environment=${environment}&var-level=critical%7Cerror&var-role=${role}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "주의 (warning)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "이 수준 로그 보기",
+                    "url": "/d/nms-logs/?${__url_time_range}&var-environment=${environment}&var-level=warning&var-role=${role}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "안전 (info·debug)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "이 수준 로그 보기",
+                    "url": "/d/nms-logs/?${__url_time_range}&var-environment=${environment}&var-level=info%7Cdebug&var-role=${role}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "E"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "ASA 차단 (deny)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "이 수준 로그 보기",
+                    "url": "/d/nms-logs/?${__url_time_range}&var-environment=${environment}&var-level=deny&var-role=${role}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "F"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "AI 분석 횟수"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "사건 이력 보기",
+                    "url": "/d/nms-incidents/?${__url_time_range}&var-environment=${environment}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "orientation": "auto",
+        "justifyMode": "center",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum(count_over_time({source_kind=\"$environment\", device=~\"$device\"} |~ \"$event\" | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` | role=~\"$role\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | level=~\".+\" [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "전체 로그",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum(count_over_time({source_kind=\"$environment\", device=~\"$device\"} |~ \"$event\" | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` | role=~\"$role\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | level=~\"critical|error\" [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "위험 (critical·error)",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum(count_over_time({source_kind=\"$environment\", device=~\"$device\"} |~ \"$event\" | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` | role=~\"$role\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | level=~\"warning\" [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "주의 (warning)",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum(count_over_time({source_kind=\"$environment\", device=~\"$device\"} |~ \"$event\" | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` | role=~\"$role\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | level=~\"info|debug\" [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "안전 (info·debug)",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum(count_over_time({source_kind=\"$environment\", device=~\"$device\"} |~ \"$event\" | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` | role=~\"$role\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | level=~\"deny\" [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "ASA 차단 (deny)",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum(count_over_time({source_kind=\"incident_summary\", environment=\"$environment\", record=\"ai\"} [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "AI 분석 횟수",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "이벤트 종류별 로그 수",
+      "description": "Cisco 메시지 코드(%FAC-SEV-MNEMONIC) 기준. 범례를 누르면 그 종류만.",
+      "gridPos": {
+        "h": 9,
+        "w": 10,
+        "x": 14,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "stacking": {
+              "mode": "normal"
+            },
+            "fillOpacity": 70,
+            "lineWidth": 0
+          },
+          "noValue": "이 기간·조건에 로그 없음"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum by (event) (count_over_time({source_kind=\"$environment\", device=~\"$device\"} |~ \"$event\" | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` | role=~\"$role\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | level=~\"$level\" | regexp `%(?P<event>[A-Z][A-Z0-9_]*-[0-7]-[A-Z0-9_]+)` | label_format event=`{{ if .event }}{{ .event }}{{ else }}(메시지 코드 없음){{ end }}` [$__interval]))",
+          "queryType": "range",
+          "editorMode": "code",
+          "legendFormat": "{{event}}"
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      }
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "Syslog",
+      "description": "최신이 위. 가상화 로그(source_kind=virtualization)는 포함하지 않는다. 왼쪽 색 = 수준(빨강 critical·error, 주황 warning, 초록 info, 보라 ASA 차단).",
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "이 기간·조건에 로그 없음"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"$environment\", device=~\"$device\"} |~ \"$event\" | label_format role=`{{ if or (eq .device \"CC1\") (eq .device \"CC2\") false }}core{{ else if or (eq .device \"1F1\") (eq .device \"1F2\") (eq .device \"2F1\") (eq .device \"2F2\") (eq .device \"3F1\") (eq .device \"3F2\") false }}access{{ else if or (eq .device \"WAN1\") (eq .device \"WAN2\") false }}wan{{ else if or (eq .device \"ASAv11\") (eq .device \"ASAv12\") false }}firewall{{ else if or (eq .device \"SRV1\") (eq .device \"SRV2\") false }}server-sw{{ else }}unknown{{ end }}` | role=~\"$role\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | level=~\"$level\" | line_format `{{ .device }}  {{ regexReplaceAll \"^.*(%[A-Z][A-Z0-9_]*-[0-7]-)\" __line__ \"${1}\" }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      }
+    },
+    {
+      "id": 5,
+      "type": "row",
+      "title": "ASA 차단 (VRF 정책)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "panels": []
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "VRF 구간별 ASA 차단 (정책 로그)",
+      "description": "ASA ACL 차단 줄(106014 inbound ICMP deny, 106023 access-group deny, 106100 log 붙은 ACE)을 출발 구역 → 목적 구역(ASA nameif = VRF, config/vrf-zones.csv)으로 센다. 정책이 막은 것이라 사건·알림은 만들지 않는다. 주소·포트는 보지 않는다. 오른쪽에 차단 원본 로그.",
+      "gridPos": {
+        "h": 8,
+        "w": 7,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "이 기간 차단 로그 없음 (ASA logging 수준·ACL log 확인: INTEGRATION_CHECKLIST F-30)"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "차단 수"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "차단 로그만 보기",
+                    "url": "/d/nms-logs/?${__url_time_range}&var-environment=${environment}&var-level=deny",
+                    "targetBlank": false
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "sum by (src_zone, dst_zone) (count_over_time({source_kind=\"$environment\", device=~\"ASAv11|ASAv12\"} |~ \"%ASA-[0-7]-(106014|106023|106100):\" |~ \"Deny |denied \" | regexp `(?:Deny (?:inbound )?\\S+ src |access-list \\S+ denied \\S+ )(?P<src_if>[A-Za-z0-9_.-]+)[:/]\\S+ (?:dst|->) (?P<dst_if>[A-Za-z0-9_.-]+)[:/]` | label_format src_zone=`{{ if eq .src_if \"AWS\" }}AWS{{ else }}{{ if eq .src_if \"DEV\" }}Dev{{ else }}{{ if eq .src_if \"GUEST\" }}Guest{{ else }}{{ if eq .src_if \"INSIDE\" }}Default{{ else }}{{ if eq .src_if \"NMS\" }}NMS{{ else }}{{ if eq .src_if \"outside_a\" }}Internet{{ else }}{{ if eq .src_if \"outside_b\" }}Internet{{ else }}{{ .src_if }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}` | label_format dst_zone=`{{ if eq .dst_if \"AWS\" }}AWS{{ else }}{{ if eq .dst_if \"DEV\" }}Dev{{ else }}{{ if eq .dst_if \"GUEST\" }}Guest{{ else }}{{ if eq .dst_if \"INSIDE\" }}Default{{ else }}{{ if eq .dst_if \"NMS\" }}NMS{{ else }}{{ if eq .dst_if \"outside_a\" }}Internet{{ else }}{{ if eq .dst_if \"outside_b\" }}Internet{{ else }}{{ .dst_if }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}` [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "src_zone": 0,
+              "dst_zone": 1,
+              "Value #A": 2,
+              "Value": 2
+            },
+            "renameByName": {
+              "src_zone": "출발 구역",
+              "dst_zone": "목적 구역",
+              "Value #A": "차단 수",
+              "Value": "차단 수"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "차단 수",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "logs",
+      "title": "ASA 차단 로그 (원본)",
+      "description": "왼쪽 표의 원본 줄(최신이 위). 주소·포트는 원문에 있지만 NMS가 분석하지 않는다.",
+      "gridPos": {
+        "h": 8,
+        "w": 17,
+        "x": 7,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "이 기간 차단 로그 없음"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"$environment\", device=~\"ASAv11|ASAv12\"} |~ \"%ASA-[0-7]-(106014|106023|106100):\" | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | line_format `{{ .device }}  {{ regexReplaceAll \"^.*(%[A-Z][A-Z0-9_]*-[0-7]-)\" __line__ \"${1}\" }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 300
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      }
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "EEM 진단 · 미분류 (관리용, 눌러서 펼침)",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 32
+      },
+      "panels": [
+        {
+          "id": 9,
+          "type": "stat",
+          "title": "NMSDIAG 진단 로그 수",
+          "description": "EEM 진단 표식(NMSDIAG) 줄 수. EEM을 장비에 넣기 전에는 0이 정상.",
+          "gridPos": {
+            "h": 5,
+            "w": 4,
+            "x": 0,
+            "y": 33
+          },
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "0 — 이 기간 진단 로그 없음(EEM 미적용이면 정상)"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "values": false
+            },
+            "colorMode": "none",
+            "graphMode": "none"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "network-loki"
+              },
+              "expr": "sum(count_over_time({source_kind=\"$environment\", device=~\"$device\"} |= \"NMSDIAG\" [$__range]))",
+              "queryType": "instant",
+              "editorMode": "code",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          }
+        },
+        {
+          "id": 10,
+          "type": "stat",
+          "title": "미분류 로그 수",
+          "description": "Incident Builder가 사건으로 만들지 않은 레코드·묶음 수(1시간마다 갱신). 대부분 반복 설정 경고라 정상.",
+          "gridPos": {
+            "h": 5,
+            "w": 5,
+            "x": 4,
+            "y": 33
+          },
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "기록 없음"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "레코드"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "묶음"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "values": false
+            },
+            "textMode": "value_and_name",
+            "colorMode": "none",
+            "graphMode": "none"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "network-loki"
+              },
+              "expr": "last_over_time({source_kind=\"incident_summary\", environment=\"$environment\", record=\"unclassified\"} | json v=\"records\" | unwrap v [2h])",
+              "queryType": "instant",
+              "editorMode": "code",
+              "legendFormat": "레코드",
+              "instant": true,
+              "range": false
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "loki",
+                "uid": "network-loki"
+              },
+              "expr": "last_over_time({source_kind=\"incident_summary\", environment=\"$environment\", record=\"unclassified\"} | json v=\"groups\" | unwrap v [2h])",
+              "queryType": "instant",
+              "editorMode": "code",
+              "legendFormat": "묶음",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          }
+        },
+        {
+          "id": 11,
+          "type": "logs",
+          "title": "미분류 사유 (최근 요약)",
+          "description": "사유별 레코드 수(최신 줄이 위). 매분 설정 경고 = CDP duplex/native VLAN mismatch처럼 반복되는 경고(사건 아님). 형식 미지원이 늘면 새 로그 종류가 생긴 것이라 규칙 추가를 검토한다(장비별 목록은 data/incidents/*.unclassified.jsonl).",
+          "gridPos": {
+            "h": 5,
+            "w": 15,
+            "x": 9,
+            "y": 33
+          },
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "기록 없음"
+            },
+            "overrides": []
+          },
+          "options": {
+            "showTime": true,
+            "wrapLogMessage": true,
+            "sortOrder": "Descending"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "network-loki"
+              },
+              "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", record=\"unclassified\"} | json | line_format `미분류 {{.records}}건({{.groups}}묶음) · 매분 설정 경고 {{or .by_reason_config_warning 0}} · 형식 미지원 {{or .by_reason_unsupported_code_or_message_shape 0}} · 메시지 코드 없음 {{or .by_reason_missing_nxos_code 0}} · VRF 정책 로그 {{or .by_reason_vrf_policy_log 0}} · inventory 밖 장비 {{or .by_reason_source_not_in_network_inventory 0}}`",
+              "queryType": "range",
+              "editorMode": "code",
+              "maxLines": 3
+            }
+          ],
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          }
+        },
+        {
+          "id": 12,
+          "type": "logs",
+          "title": "NMSDIAG 진단 로그",
+          "description": "EEM 진단 표식 줄과 이어지는 진단 출력.",
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 38
+          },
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "진단 로그 없음(EEM 미적용이면 정상)"
+            },
+            "overrides": []
+          },
+          "options": {
+            "showTime": true,
+            "wrapLogMessage": true,
+            "sortOrder": "Descending"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "network-loki"
+              },
+              "expr": "{source_kind=\"$environment\", device=~\"$device\"} |= \"NMSDIAG\"",
+              "queryType": "range",
+              "editorMode": "code",
+              "maxLines": 500
+            }
+          ],
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          }
+        }
+      ]
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

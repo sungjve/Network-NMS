@@ -1,0 +1,960 @@
+{
+  "uid": "nms-incidents",
+  "title": "NMS 5. 사건 이력",
+  "description": "① 사건 목록에서 사건 ID를 누른다 → ② 요약 ③ 타임라인(원본 로그와 NMS 판단을 시간순으로) ④ AI 분석. Loki source_kind=incident_summary, 14일 보존.",
+  "tags": [
+    "nms"
+  ],
+  "timezone": "Asia/Seoul",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "nms"
+      ],
+      "asDropdown": true,
+      "title": "NMS 대시보드",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "environment",
+        "label": "환경",
+        "query": "network,synthetic",
+        "current": {
+          "selected": true,
+          "text": "network",
+          "value": "network"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "network",
+            "value": "network"
+          },
+          {
+            "selected": false,
+            "text": "synthetic",
+            "value": "synthetic"
+          }
+        ],
+        "description": "network: 실제 장비(Loki source_kind=network, InfluxDB network-snmp). synthetic: 합성 시나리오(source_kind=synthetic, nms_synthetic)."
+      },
+      {
+        "type": "custom",
+        "name": "status",
+        "label": "사건 상태",
+        "query": "전체 : .*,열린 사건 : 감지|부분 복구,감지 : 감지,부분 복구 : 부분 복구,복구 : 복구",
+        "current": {
+          "selected": true,
+          "text": "전체",
+          "value": ".*"
+        },
+        "description": "NMS 1 열린 사건 숫자를 누르면 이 값이 정해진다 (2026-11-26)."
+      },
+      {
+        "type": "custom",
+        "name": "lifecycle",
+        "label": "진행 여부",
+        "query": "진행 중 사건만 : 진행,병합·재분류 포함 : .*",
+        "current": {
+          "selected": true,
+          "text": "진행 중 사건만",
+          "value": "진행"
+        },
+        "description": "병합됨·재분류됨·대체됨은 다른 사건으로 합쳐졌거나 근거가 사라진 기록이다."
+      },
+      {
+        "type": "query",
+        "name": "incident_id",
+        "label": "사건 ID",
+        "datasource": {
+          "type": "loki",
+          "uid": "network-loki"
+        },
+        "query": "label_values({source_kind=\"incident_summary\", environment=\"$environment\"}, incident_id)",
+        "definition": "label_values({source_kind=\"incident_summary\", environment=\"$environment\"}, incident_id)",
+        "refresh": 2,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "사건 목록 (사건마다 최신 상태)",
+      "description": "보존 기간 14일 전체(대시보드 시간 범위와 상관없음), 최근 로그가 늦은 사건이 위. 사건 ID를 누르면 아래가 그 사건으로 바뀐다. 확신·AI 원인은 AI 분석이 끝난 사건만 채워진다.",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사건 ID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "사건 이력에서 보기",
+                    "url": "/d/nms-incidents/?var-environment=${environment}&var-incident_id=${__value.raw}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "상태"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "감지": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "부분 복구": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "복구": {
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사건 ID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "종류"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "루트 장비"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "장애 대상"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "영향 대상 수"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "최초 시각"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "최근 시각"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "확신"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 55
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", record=\"state\"}",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 5000
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Time",
+                "desc": false
+              }
+            ]
+          }
+        },
+        {
+          "id": "groupBy",
+          "options": {
+            "fields": {
+              "incident_id": {
+                "aggregations": [],
+                "operation": "groupby"
+              },
+              "kind_label": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "status_label": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "lifecycle_label": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "root_device": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "targets_down": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "targets_total": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "confidence": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "ai_cause": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "first_at": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              },
+              "last_event_at": {
+                "aggregations": [
+                  "last"
+                ],
+                "operation": "aggregate"
+              }
+            }
+          }
+        },
+        {
+          "id": "filterByValue",
+          "options": {
+            "type": "include",
+            "match": "all",
+            "filters": [
+              {
+                "fieldName": "status_label (last)",
+                "config": {
+                  "id": "regex",
+                  "options": {
+                    "value": "^(${status})$"
+                  }
+                }
+              },
+              {
+                "fieldName": "lifecycle_label (last)",
+                "config": {
+                  "id": "regex",
+                  "options": {
+                    "value": "^(${lifecycle})$"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "first_at (last)",
+                "destinationType": "time"
+              },
+              {
+                "targetField": "last_event_at (last)",
+                "destinationType": "time"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "last_event_at (last)",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "formatTime",
+          "options": {
+            "timeField": "first_at (last)",
+            "outputFormat": "MM/DD HH:mm",
+            "useTimezone": true
+          }
+        },
+        {
+          "id": "formatTime",
+          "options": {
+            "timeField": "last_event_at (last)",
+            "outputFormat": "MM/DD HH:mm",
+            "useTimezone": true
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "lifecycle_label (last)": true
+            },
+            "renameByName": {
+              "incident_id": "사건 ID",
+              "status_label (last)": "상태",
+              "kind_label (last)": "종류",
+              "root_device (last)": "루트 장비",
+              "targets_down (last)": "장애 대상",
+              "targets_total (last)": "영향 대상 수",
+              "first_at (last)": "최초 시각",
+              "last_event_at (last)": "최근 시각",
+              "confidence (last)": "확신",
+              "ai_cause (last)": "AI 원인 요약"
+            },
+            "indexByName": {
+              "incident_id": 0,
+              "status_label (last)": 1,
+              "kind_label (last)": 2,
+              "root_device (last)": 3,
+              "targets_down (last)": 4,
+              "targets_total (last)": 5,
+              "first_at (last)": 6,
+              "last_event_at (last)": 7,
+              "confidence (last)": 8,
+              "ai_cause (last)": 9
+            }
+          }
+        }
+      ],
+      "timeFrom": "14d"
+    },
+    {
+      "id": 2,
+      "type": "row",
+      "title": "선택한 사건: $incident_id",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "panels": []
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "사건 요약",
+      "description": "선택한 사건의 최신 기록. 최초 로그 = 장애 첫 로그 시각, NMS 감지 = Incident Builder가 사건을 만든 시각, 마지막 근거 로그 = 사건에 붙은 가장 늦은 로그.",
+      "gridPos": {
+        "h": 13,
+        "w": 8,
+        "x": 0,
+        "y": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "항목"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "status_label": {
+                        "text": "상태",
+                        "index": 0
+                      },
+                      "lifecycle_label": {
+                        "text": "진행",
+                        "index": 1
+                      },
+                      "root_device": {
+                        "text": "루트 장비",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"state\"}",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "limit",
+          "options": {
+            "limitField": 1
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "first_at",
+                "destinationType": "time"
+              },
+              {
+                "targetField": "detected_at",
+                "destinationType": "time"
+              },
+              {
+                "targetField": "last_event_at",
+                "destinationType": "time"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "formatTime",
+          "options": {
+            "timeField": "first_at",
+            "outputFormat": "YYYY/MM/DD HH:mm:ss",
+            "useTimezone": true
+          }
+        },
+        {
+          "id": "formatTime",
+          "options": {
+            "timeField": "detected_at",
+            "outputFormat": "YYYY/MM/DD HH:mm:ss",
+            "useTimezone": true
+          }
+        },
+        {
+          "id": "formatTime",
+          "options": {
+            "timeField": "last_event_at",
+            "outputFormat": "YYYY/MM/DD HH:mm:ss",
+            "useTimezone": true
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "record": true,
+              "environment": true,
+              "kind": true,
+              "status": true,
+              "lifecycle": true,
+              "successor_id": true,
+              "first_log_device": true,
+              "ai_status": true,
+              "ai_basis": true,
+              "analysis_version": true,
+              "Time": true,
+              "Line": true,
+              "labels": true,
+              "id": true,
+              "tsNs": true,
+              "detected_level": true
+            },
+            "indexByName": {
+              "incident_id": 0,
+              "kind_label": 1,
+              "root_interface": 2,
+              "failure_candidates": 3,
+              "targets_down": 4,
+              "targets_total": 5,
+              "targets": 6,
+              "first_at": 7,
+              "detected_at": 8,
+              "last_event_at": 9,
+              "ai_status_label": 10,
+              "confidence": 11,
+              "ai_cause": 12,
+              "ai_impact": 13
+            },
+            "renameByName": {
+              "incident_id": "사건 ID",
+              "kind_label": "종류",
+              "root_interface": "루트 포트·이웃",
+              "failure_candidates": "장애 후보 장비",
+              "targets_down": "장애 대상(현재 down)",
+              "targets_total": "영향 대상 수",
+              "targets": "영향 대상",
+              "first_at": "최초 로그 시각",
+              "detected_at": "NMS 감지 시각",
+              "last_event_at": "마지막 근거 로그",
+              "ai_status_label": "AI 분석",
+              "confidence": "확신",
+              "ai_cause": "AI 원인",
+              "ai_impact": "영향(AI)"
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "status_label": "상태",
+              "lifecycle_label": "진행",
+              "root_device": "루트 장비"
+            },
+            "indexByName": {
+              "사건 ID": 0,
+              "종류": 1,
+              "상태": 2,
+              "진행": 3,
+              "루트 장비": 4
+            }
+          }
+        },
+        {
+          "id": "transpose",
+          "options": {
+            "firstFieldName": "항목",
+            "restFieldsName": "내용"
+          }
+        }
+      ],
+      "timeFrom": "14d"
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "타임라인 — 원본 로그와 NMS 판단 (최신이 위)",
+      "description": "장비 원본 로그(근거)와 '▶ NMS 판단' 줄을 시간순으로 섞어 보여 준다. 판단 줄은 상태·장애 대상 수·AI 상태가 바뀌거나 새 근거 로그가 붙을 때마다 한 줄씩 생긴다. 판단 줄 바로 아래(이전 시각)의 원본 로그가 그 변화의 이유다. 판단 줄을 누르면 그 판단에 쓰인 최근 원본 로그(log_1~log_8, KST)가 아래에 펼쳐진다(2026-11-26 이후 새로 기록된 판단부터). 원본 로그 시각 = 서버 수신 시각.",
+      "gridPos": {
+        "h": 13,
+        "w": 16,
+        "x": 8,
+        "y": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "위 사건 목록에서 사건 ID를 누르세요"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"evidence\"} | json raw=\"raw\", dev=\"device\" | line_format `{{.dev}}  {{ regexReplaceAll \"^.*(%[A-Z][A-Z0-9_]*-[0-7]-)\" .raw \"${1}\" }}` | regexp `%(?P<code>[A-Z][A-Z0-9_]*-(?P<sev>[0-7])-[A-Z0-9_]+)` | label_format level=`{{ if and (hasPrefix \"ASA-\" .code) (or (hasSuffix \"-106014\" .code) (hasSuffix \"-106023\" .code) (hasSuffix \"-106100\" .code)) }}deny{{ else if or (eq .sev \"0\") (eq .sev \"1\") (eq .sev \"2\") }}critical{{ else if eq .sev \"3\" }}error{{ else if eq .sev \"4\" }}warning{{ else if or (eq .sev \"5\") (eq .sev \"6\") }}info{{ else if eq .sev \"7\" }}debug{{ else }}unknown{{ end }}` | label_format detected_level=`{{ .level }}` | keep level, detected_level, dev",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 500
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"state\"} | json st=\"status_label\", down=\"targets_down\", total=\"targets_total\", life=\"lifecycle_label\", ai=\"ai_status_label\", cause=\"ai_cause\", tg=\"targets\", n=\"evidence_total\", log_1=\"evidence_lines[0]\", log_2=\"evidence_lines[1]\", log_3=\"evidence_lines[2]\", log_4=\"evidence_lines[3]\", log_5=\"evidence_lines[4]\", log_6=\"evidence_lines[5]\", log_7=\"evidence_lines[6]\", log_8=\"evidence_lines[7]\" | line_format `▶ NMS 판단: {{.st}} · 장애 {{.down}}/{{.total}} · {{.life}} · AI {{.ai}}{{ if .cause }} — {{.cause}}{{ end }}{{ if .tg }}\n   대상: {{ regexReplaceAll \"[\\\\[\\\\]\\\"]\" .tg \"\" }}{{ end }}{{ if .log_1 }}\n   근거 로그 {{.n}}건 — 줄을 누르면 최근 원본 로그(log_1~){{ end }}` | label_format level=`{{ if eq .st \"감지\" }}error{{ else if eq .st \"부분 복구\" }}warning{{ else }}info{{ end }}` | label_format detected_level=`{{ .level }}` | keep level, detected_level, log_1, log_2, log_3, log_4, log_5, log_6, log_7, log_8 | drop log_1=\"\", log_2=\"\", log_3=\"\", log_4=\"\", log_5=\"\", log_6=\"\", log_7=\"\", log_8=\"\"",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 200
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "timeFrom": "14d"
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "AI 분석 (읽기 쉬운 형태)",
+      "description": "가장 최근 AI 분석 결과 1건(이전 버전은 맨 아래 원본 JSON). 묶음 분석의 다른 사건은 대표 사건에만 결과가 있다(Discord 메시지에 대표 사건 ID). AI는 추정이며 확정이 아니다. 원본 JSON은 맨 아래 접힌 행.",
+      "gridPos": {
+        "h": 24,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "AI 결과 없음(분석 전·실패·한도 초과·묶음 대표가 아님)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": false,
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"ai\"} | json cause0=\"result.cause_candidates[0].cause\", conf0=\"result.cause_candidates[0].confidence\", basis0=\"result.cause_candidates[0].basis\", und0=\"result.cause_candidates[0].undetermined\", cause1=\"result.cause_candidates[1].cause\", conf1=\"result.cause_candidates[1].confidence\", basis1=\"result.cause_candidates[1].basis\", und1=\"result.cause_candidates[1].undetermined\", cause2=\"result.cause_candidates[2].cause\", conf2=\"result.cause_candidates[2].confidence\", basis2=\"result.cause_candidates[2].basis\", und2=\"result.cause_candidates[2].undetermined\", fact0=\"result.confirmed_facts[0]\", fact1=\"result.confirmed_facts[1]\", fact2=\"result.confirmed_facts[2]\", fact3=\"result.confirmed_facts[3]\", fact4=\"result.confirmed_facts[4]\", fact5=\"result.confirmed_facts[5]\", fact6=\"result.confirmed_facts[6]\", fact7=\"result.confirmed_facts[7]\", cd0=\"result.check_commands[0].device\", cc0=\"result.check_commands[0].command\", cp0=\"result.check_commands[0].purpose\", cd1=\"result.check_commands[1].device\", cc1=\"result.check_commands[1].command\", cp1=\"result.check_commands[1].purpose\", cd2=\"result.check_commands[2].device\", cc2=\"result.check_commands[2].command\", cp2=\"result.check_commands[2].purpose\", cd3=\"result.check_commands[3].device\", cc3=\"result.check_commands[3].command\", cp3=\"result.check_commands[3].purpose\", cd4=\"result.check_commands[4].device\", cc4=\"result.check_commands[4].command\", cp4=\"result.check_commands[4].purpose\", cd5=\"result.check_commands[5].device\", cc5=\"result.check_commands[5].command\", cp5=\"result.check_commands[5].purpose\", fa0=\"result.first_actions[0].action\", fd0=\"result.first_actions[0].device\", fc0=\"result.first_actions[0].command\", fa1=\"result.first_actions[1].action\", fd1=\"result.first_actions[1].device\", fc1=\"result.first_actions[1].command\", fa2=\"result.first_actions[2].action\", fd2=\"result.first_actions[2].device\", fc2=\"result.first_actions[2].command\", fa3=\"result.first_actions[3].action\", fd3=\"result.first_actions[3].device\", fc3=\"result.first_actions[3].command\", ra0=\"result.recovery_suggestions[0].action\", rn0=\"result.recovery_suggestions[0].note\", rc0=\"result.recovery_suggestions[0].changes_config\", ra1=\"result.recovery_suggestions[1].action\", rn1=\"result.recovery_suggestions[1].note\", rc1=\"result.recovery_suggestions[1].changes_config\", ra2=\"result.recovery_suggestions[2].action\", rn2=\"result.recovery_suggestions[2].note\", rc2=\"result.recovery_suggestions[2].changes_config\", ra3=\"result.recovery_suggestions[3].action\", rn3=\"result.recovery_suggestions[3].note\", rc3=\"result.recovery_suggestions[3].changes_config\", miss0=\"result.missing_data[0]\", miss1=\"result.missing_data[1]\", miss2=\"result.missing_data[2]\", miss3=\"result.missing_data[3]\", miss4=\"result.missing_data[4]\", impact=\"result.impact\", caution=\"result.caution\", ver=\"analysis_version\", model=\"model\" | line_format `■ 원인 후보 (AI 추정, 확정 아님 · 분석 버전 {{.ver}})\n{{ if .cause0 }}\n1. {{.cause0}}  [확신 {{.conf0}}]\n   근거: {{.basis0}}\n{{ if .und0 }}   확인 안 된 것: {{.und0}}\n{{ end }}{{ end }}{{ if .cause1 }}\n2. {{.cause1}}  [확신 {{.conf1}}]\n   근거: {{.basis1}}\n{{ if .und1 }}   확인 안 된 것: {{.und1}}\n{{ end }}{{ end }}{{ if .cause2 }}\n3. {{.cause2}}  [확신 {{.conf2}}]\n   근거: {{.basis2}}\n{{ if .und2 }}   확인 안 된 것: {{.und2}}\n{{ end }}{{ end }}{{ if .impact }}\n■ 영향\n{{.impact}}\n{{ end }}\n■ 확인된 사실\n{{ if .fact0 }}· {{.fact0}}\n{{ end }}{{ if .fact1 }}· {{.fact1}}\n{{ end }}{{ if .fact2 }}· {{.fact2}}\n{{ end }}{{ if .fact3 }}· {{.fact3}}\n{{ end }}{{ if .fact4 }}· {{.fact4}}\n{{ end }}{{ if .fact5 }}· {{.fact5}}\n{{ end }}{{ if .fact6 }}· {{.fact6}}\n{{ end }}{{ if .fact7 }}· {{.fact7}}\n{{ end }}{{ if .fa0 }}\n■ 먼저 할 일\n{{ end }}{{ if .fa0 }}· {{.fa0}}{{ if .fc0 }}  →  {{.fd0}}# {{.fc0}}{{ end }}\n{{ end }}{{ if .fa1 }}· {{.fa1}}{{ if .fc1 }}  →  {{.fd1}}# {{.fc1}}{{ end }}\n{{ end }}{{ if .fa2 }}· {{.fa2}}{{ if .fc2 }}  →  {{.fd2}}# {{.fc2}}{{ end }}\n{{ end }}{{ if .fa3 }}· {{.fa3}}{{ if .fc3 }}  →  {{.fd3}}# {{.fc3}}{{ end }}\n{{ end }}{{ if .cd0 }}\n■ 확인 명령 (장비에서 직접 실행, NMS는 실행하지 않음)\n{{ end }}{{ if .cc0 }}· {{.cd0}}# {{.cc0}}  — {{.cp0}}\n{{ end }}{{ if .cc1 }}· {{.cd1}}# {{.cc1}}  — {{.cp1}}\n{{ end }}{{ if .cc2 }}· {{.cd2}}# {{.cc2}}  — {{.cp2}}\n{{ end }}{{ if .cc3 }}· {{.cd3}}# {{.cc3}}  — {{.cp3}}\n{{ end }}{{ if .cc4 }}· {{.cd4}}# {{.cc4}}  — {{.cp4}}\n{{ end }}{{ if .cc5 }}· {{.cd5}}# {{.cc5}}  — {{.cp5}}\n{{ end }}{{ if .ra0 }}\n■ 복구 제안 (자동 복구 없음)\n{{ end }}{{ if .ra0 }}· {{.ra0}}{{ if eq .rc0 \"true\" }} [설정 변경]{{ end }}{{ if .rn0 }} — {{.rn0}}{{ end }}\n{{ end }}{{ if .ra1 }}· {{.ra1}}{{ if eq .rc1 \"true\" }} [설정 변경]{{ end }}{{ if .rn1 }} — {{.rn1}}{{ end }}\n{{ end }}{{ if .ra2 }}· {{.ra2}}{{ if eq .rc2 \"true\" }} [설정 변경]{{ end }}{{ if .rn2 }} — {{.rn2}}{{ end }}\n{{ end }}{{ if .ra3 }}· {{.ra3}}{{ if eq .rc3 \"true\" }} [설정 변경]{{ end }}{{ if .rn3 }} — {{.rn3}}{{ end }}\n{{ end }}{{ if .miss0 }}\n■ 부족한 자료\n{{ end }}{{ if .miss0 }}· {{.miss0}}\n{{ end }}{{ if .miss1 }}· {{.miss1}}\n{{ end }}{{ if .miss2 }}· {{.miss2}}\n{{ end }}{{ if .miss3 }}· {{.miss3}}\n{{ end }}{{ if .miss4 }}· {{.miss4}}\n{{ end }}{{ if .caution }}\n■ 주의: {{.caution}}{{ end }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "network-loki"
+      },
+      "timeFrom": "14d"
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "원본 기록 (관리용, 눌러서 펼침)",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 47
+      },
+      "panels": [
+        {
+          "id": 7,
+          "type": "table",
+          "title": "상태 변화 기록 (원본 필드)",
+          "description": "사건 이력에 기록된 상태 줄 그대로. 기록 시각 = 판단이 바뀐 시각.",
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 48
+          },
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "-"
+            },
+            "overrides": []
+          },
+          "options": {},
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "network-loki"
+              },
+              "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"state\"}",
+              "queryType": "range",
+              "editorMode": "code",
+              "maxLines": 200
+            }
+          ],
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "transformations": [
+            {
+              "id": "extractFields",
+              "options": {
+                "source": "Line",
+                "format": "json",
+                "replace": true,
+                "keepTime": true
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "includeByName": {
+                  "Time": true,
+                  "status_label": true,
+                  "lifecycle_label": true,
+                  "targets_down": true,
+                  "targets_total": true,
+                  "ai_status_label": true,
+                  "confidence": true,
+                  "analysis_version": true
+                },
+                "renameByName": {
+                  "Time": "기록 시각",
+                  "status_label": "상태",
+                  "lifecycle_label": "진행",
+                  "targets_down": "Down 대상",
+                  "targets_total": "영향 대상",
+                  "ai_status_label": "AI",
+                  "confidence": "확신",
+                  "analysis_version": "분석 버전"
+                }
+              }
+            },
+            {
+              "id": "sortBy",
+              "options": {
+                "sort": [
+                  {
+                    "field": "기록 시각",
+                    "desc": true
+                  }
+                ]
+              }
+            }
+          ],
+          "timeFrom": "14d"
+        },
+        {
+          "id": 8,
+          "type": "logs",
+          "title": "AI 결과 원본 JSON",
+          "description": "저장된 AI 분석 결과 JSON 전체.",
+          "gridPos": {
+            "h": 10,
+            "w": 24,
+            "x": 0,
+            "y": 55
+          },
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "AI 결과 없음"
+            },
+            "overrides": []
+          },
+          "options": {
+            "showTime": true,
+            "wrapLogMessage": true,
+            "prettifyLogMessage": true,
+            "sortOrder": "Descending"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "network-loki"
+              },
+              "expr": "{source_kind=\"incident_summary\", environment=\"$environment\", incident_id=\"$incident_id\", record=\"ai\"}",
+              "queryType": "range",
+              "editorMode": "code",
+              "maxLines": 20
+            }
+          ],
+          "datasource": {
+            "type": "loki",
+            "uid": "network-loki"
+          },
+          "timeFrom": "14d"
+        }
+      ]
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

@@ -1,0 +1,10 @@
+name: po1_peer_link_down
+description: CC1–CC2 vPC Peer-link(Po1) 멤버 3개가 모두 끊긴 경우. 양쪽 포트·Port-channel1 로그가 들어온다.
+events:
+  - {at: 0, bundle_down: {bundle: Po1, device: CC1}}
+expect:
+  incidents: 1
+  kinds_statuses: [[vpc_peer_link_down, open]]
+  bundles:
+    Po1: {link_role: vpc_peer_link, peak_state: down, members_down_peak: 3}
+  device_failure_candidates: []

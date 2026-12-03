@@ -1,0 +1,17 @@
+name: cc1_total_down_noisy
+description: CC1 전체 장애와 같지만 장비 시각 오차, 지연 도착, 순서 섞임, 중복 수신, EEM 진단을 함께 넣는다. 결과는 같고 진단 orphan은 0이어야 한다.
+options:
+  clock_skew_sec: {CC2: 4, SRV1: -3}
+  delay_sec: {default: 1, 1F1: 6}
+  jitter_sec: 0.5
+  reorder: shuffle
+  duplicate_rate: 0.3
+  eem: true
+events:
+  - {at: 0, device_down: {device: CC1}}
+expect:
+  incidents: 1
+  kinds_statuses: [[device_failure_candidate, open]]
+  device_failure_candidates:
+    - {device: CC1, links_down: 19, links_total: 19}
+  diagnostics: {orphan: 0}

@@ -1,0 +1,27 @@
+# 비밀값 — .env.example만 올린다
+.env
+.env.*
+!.env.example
+
+# 런타임 데이터·백업
+data/
+backups/
+*.log
+*.jsonl
+*.sqlite
+*.sqlite3
+
+# 설정 교체 전 자동 백업 사본
+config/**/*.bak*
+config/alloy/config.alloy.bak*
+
+# Python
+__pycache__/
+*.pyc
+
+# 실행 중 생기는 잠금 파일·에디터
+*.lock
+.vscode/
+
+# 개인 문서(면접 준비용) — 공개하려면 이 줄을 지운다
+docs/interview-brief.md
