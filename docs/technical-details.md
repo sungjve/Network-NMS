@@ -1,6 +1,6 @@
 # Network NMS — 기술 상세
 
-> 이 문서는 2026-11-27까지 README에 쌓인 설계·구현 상세를 옮긴 것이다. 개요·구성·실행 방법은 [README.md](../README.md)를 본다.
+> 이 문서는 README에 다 담지 못하는 설계·구현 상세다(2026-11-27까지의 README 상세 + 이후 기능). 개요·구성·실행 방법은 [README.md](../README.md)를 본다. 최근 기능은 맨 아래 "L2 장애 자동 대응과 Ansible" 절.
 > 절 제목에 붙은 날짜는 그 내용을 반영한 날이다. 앞부분의 `n9k-1`(PNET NX-OS 시험 장비) 서술은 초기 검증 기록이다. 이 장비는 2026-11-21 토폴로지 14대 연동 때 빠졌고, 그 주소 `.1`/`.2`는 지금 WAN1/WAN2가 쓴다.
 > 코드·문서에서 `README "절 이름"`으로 가리키는 절은 이 문서에 있다.
 
@@ -377,3 +377,39 @@ Syslog로는 보이지 않는 CPU 과부하·메모리 과다 사용을 사건�
 - `ai_analyze.py`: `ai_feed: true`일 때만 payload에 `collected`, 시스템 프롬프트에 `COLLECTED_PROMPT`가 더해진다. 꺼져 있으면 입력과 프롬프트가 예전과 같다(운영 사건 597건으로 비교, 차이 0). 수집을 기다리는 시간은 `ai_ready_at`부터 최대 `max_wait_sec`. 늦게 온 수집은 다시 분석하지 않는다.
 - 사건 이력(Loki) 상태 줄: 상태 표가 스냅샷 파일보다 앞선 순간에는 기록하지 않고 다음 실행으로 미룬다(`behind`). 전에는 옛 상태를 올리고 완료로 표시해 복구된 사건이 Grafana에 열림으로 남을 수 있었다(597건 중 5건).
 - 수집 출력 다듬기(2026-12-01): GPT에 줄 때 범례·구분선을 빼고, 표 형태 명령은 사건의 포트(대상·링크 양 끝·묶음) 줄만 남긴다(`trim`, 뺀 줄 수는 `other_ports_omitted`). 10분 재사용 중에도 **없는 명령만** 더 묻는다(`sessions_per_cooldown` 3번까지, 출력마다 받은 시각 `at`).
+
+## L2 장애 자동 대응과 Ansible (2026-12-02~03)
+
+### 감지기 (scripts/detector.py, network-nms-detector.service)
+
+- 입력은 빌더와 같은 `/var/log/remote/network-events.jsonl`이다. `LineReader`가 파일을 바이트 단위로 따라 읽으며 줄마다 빌더와 같은 event_id(sha256(경로:dev:inode:바이트 위치: + 줄)[:20])를 계산한다(2026-12-03). 처음 켤 때 과거 줄은 읽지 않고, 로그 회전을 따라간다.
+- 분류(`classify()`): 링크·Port-channel·vPC·err-disable(bpduguard 등)·MAC flapping·ASA failover. 장애마다 config/collect.yaml의 읽기 전용 show 명령으로 Ansible 진단(diagnose.yml)을 돌린다. 진단 결과는 `data/evidence/diag/<작업>_<장비>.json`, 작업 시작·끝은 `data/automation/automation-events.jsonl`과 Loki `source_kind=automation`.
+- 폭주 방지: 같은 장비·종류·포트 쿨다운, 일반 장애는 장비당 30분에 1번, MAC flapping은 장비+VLAN 10분, 장비당 동시 작업 1개, 하루 상한(우선 종류 제외), 정지 스위치 파일(`KILL_SWITCH`).
+- 자동 복구는 **한 가지 경우만**(2026-12-02 사용자 승인): access 스위치의 사용자 포트(config/remediation.yaml `user_ports`)가 BPDU Guard로 err-disabled 되고, 같은 스위치의 다른 포트가 함께 막히지 않았을 때. `loop.hold_sec`(30초) 동안 기다린 뒤 판정해 장비를 뺄 시간을 준다. 최근 10분 안에 사람이 설정을 바꿨으면 하지 않는다. 같은 포트는 30분 안에 다시 시도하지 않는다.
+- 복구 플레이북(port_recover_telnet.yml): 입력 검사 → 증거 저장 → 아직 bpduguard로 막혀 있을 때만 `interface`·`shutdown`·`no shutdown`(설정 저장 안 함) → 5초 간격 6번 상태 확인 → `recovered` / `reblocked` / `not_errdisabled` / `failed` 판정.
+- 루프(같은 스위치 10초 안에 bpduguard 포트 2개 이상)는 hold를 기다리지 않고 바로 판정하고, 자동 복구하지 않는다. 루프 추적 진단만 돌리고 사람이 원인을 없앤 뒤 승인 복구한다.
+- 작업 기록에는 작업을 일으킨 로그 줄의 event_id를 `trigger_event_ids`로 남긴다(2026-12-03, 그 이전 작업에는 없음).
+
+### 승인 복구
+
+- CLI: `python3 scripts/detector.py --approve 1F1 Et2/2 --cause l2_loop --by 이름 [--dry-run]`. 이력에 `mode=manual`·`approved_by`가 남고, 감지기의 자동 복구 횟수 기록은 건드리지 않는다.
+- 웹: Grafana 사건 표 "처리" → "포트 승인 복구" → `scripts/close_web.py` `/recover`. Grafana Admin·Editor 로그인, CSRF 토큰, Origin·Host 확인. 화면은 사건 ID만 받고 장비·포트·원인은 사건 스냅샷의 열린 port_block에서 계산한다. 페이지는 요청 파일 `data/remediation/approval-requests.jsonl`에 한 줄만 쓰고 자격증명은 없다. 감지기 `WebApprovals`가 다시 검증한 뒤 점검(dry_run)을 하고, 10분 안에 "아직 차단됨"일 때만 승인 복구 1번을 허용한다.
+
+### 사건 연결
+
+- `scripts/remediation_view.py`: 사건의 err-disable 근거로 `port_block`(원인·루프 여부·루프 포트), 자동화 기록으로 `remediation`(작업·방식·승인자·결과·걸린 시간)을 붙인다. 같은 포트의 다음 차단 전까지만 연결한다. 사건 종류는 interface_link_failure 그대로이고, Grafana·Discord 표시만 "포트 차단(BPDU Guard)"·"L2 루프 의심"으로 바꾼다.
+- AI(`AUTOMATION_PROMPT`, 포트 차단 사건만): 원인 제거 → Grafana 승인 복구를 제안하고 shutdown 명령은 제안하지 않는다. 승인자 이름·주소는 보내지 않는다. 포트 차단 사건은 같은 장비 포트 차단끼리만 AI 묶음을 만들고(`burst_key()`) 15초 조용하면 분석한다.
+
+### Ansible 작업을 사건에 붙이기 (Grafana NMS 5·6)
+
+- 사건 증거 수집(evidence_collect.py)은 처음부터 사건 ID로 저장되어 incident_summary가 명령·출력을 `record=collected`로 보낸다(파일 버전당 1번).
+- 감지기 작업은 `trigger_event_ids` 중 하나가 사건 근거에 있을 때(link `trigger`) 또는 remediation_view가 연결한 복구(link `remediation`)일 때만 `record=ansible_job`(작업당 1번, 끝난 뒤)과 결과 파일의 `record=ansible_output`으로 보낸다. 시간이 가깝다는 이유로는 붙이지 않는다. 승인자는 로그인 이름만 보낸다.
+- 지난 시각으로 처음 보내는 줄은 Loki가 받아 두지만, 쿼리어가 인제스터에는 최근 3시간만 묻기 때문에(`query_ingesters_within: 3h`) 청크가 디스크로 내려간 뒤(약 30분) 보인다.
+- Grafana 패널은 `label_format detected_level="unknown"`(출력의 "input error" 때문에 ERROR로 보이던 것), `dedupStrategy: exact`(같은 줄이 두 번 들어간 경우), 흐름 패널의 `job_extracted`(스트림 라벨 job="nms"가 JSON job을 가림)를 쓴다.
+
+### 사건 처리기 속도 (2026-12-03)
+
+- 1단계: 엔터티·포트별 사건 목록에서 소유를 잃은 사건을 조회 때 정리(결과 불변).
+- 2단계: 분류 캐시에서 읽은 이벤트(`CachedEvent`)는 저장된 JSON에서 `_datetime`만 뺀 문자열을 스냅샷 줄로 재사용하고, 스냅샷은 크기 먼저·바이트로 비교한다. 한 번 돌고 끝나는 프로세스라 `main()`에서 GC를 끈다(메모리 늘지 않음 확인).
+- 운영 1회 약 41~45초 → 26~30초. 운영 복사본 재생에서 스냅샷 4개 파일 바이트 동일, 사건 상태 동일. 빌더 파일을 바꾸면 분류 캐시 지문이 바뀌어 첫 실행만 캐시를 다시 만든다(약 100초).
+- 재생할 때 입력 파일을 그냥 복사하면 파일 식별자가 달라 모든 줄을 새로 넣는다. 복사본을 운영 입력과 같은 식별자로 읽는 재생 래퍼를 썼다(WORKLOG 12-03).

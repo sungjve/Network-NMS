@@ -1583,3 +1583,9 @@ Loki push 시험은 운영 Loki에 기록이 남으므로 이번에는 하지 �
 ## 2026-12-03 Notion·Git
 - Notion '발표용 Grafana 스크린샷 (장표별)'에 ⑫ NMS 6 절 추가(사건별 작업 표·흐름, 감지기 명령 출력, f7261c0c 흐름 3장). 파일 data/presentation/nms6-*.png.
 - Git(사용자 요청: Network_NMS만): 작성자 sungjve / GitHub noreply 주소로 기존 커밋 작성자 교체 + 12-02~03 작업 커밋, origin https://github.com/sungjve/Network-NMS.git(비어 있는 공개 저장소) 연결. 올라가는 파일 165개(data/·backups/·.env·면접 문서 제외), .env 값·키 모양 문자열 검사 통과(GRAFANA_BIND_IP 사설 주소만 일치, 시험용 가짜 키). push는 사용자가 VSCode 터미널에서 직접(서버에 사용자 GitHub 인증 없음).
+
+## 2026-12-03 문서 정리 (사용자 요청: README 다시 정리)
+- push 확인: GitHub sungjve/Network-NMS main = 로컬 1ac0847.
+- README.md 전면 재작성(11-29 개발 종료 기준 → 12-03 현재): 한눈에 보기(수집→묶기→진단→분석→알림→대응, 실측 수치), 구성도에 감지기·증거 수집·승인 페이지 추가, L2 장애 3단 방어, 대시보드 6개(NMS 6), 시험 514개, 디렉터리에 ansible/, 문서 표를 "지금 기준 / 지난 시점 기록"으로 나눔, 남은 일 갱신. 옛 설계 문서는 코드·생성기가 경로를 참조해 옮기지 않음.
+- docs/technical-details.md: 머리말 갱신 + "L2 장애 자동 대응과 Ansible (2026-12-02~03)" 절(감지기, 승인 복구, 사건 연결, NMS 5·6, 사건 처리기 속도). docs/ansible-design.md: 제목의 '(초안)' 제거, 실제 운영 내용은 technical-details를 보라는 안내.
+- 확인: 세 문서의 상대 링크 모두 존재, 전체 514 OK. 백업 backups/pre-docs-2026-12-03/.
