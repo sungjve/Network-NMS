@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("evidence_collect", ROOT / "scripts/evidence_collect.py")
 ec = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ec)
+spec = importlib.util.spec_from_file_location("config_backup", ROOT / "scripts/config_backup.py")
+cb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cb)
 PORTS = {"FNX": ("nxos", 22601), "FIOS": ("ios", 22602), "FASA": ("asa", 22603), "FBAD": ("ios", 22604)}
 CRED = {"user": "nms-ro", "password": "Selftest-Pw-91", "enable": "Selftest-Pw-91"}
 
@@ -70,6 +73,48 @@ def main() -> int:
             checks.append(("wrong password = no output", not (bad["FIOS"].get("results") and not bad["FIOS"]["results"][0].get("failed", False))))
             part = ec.ai_part(evidence, 6000, lambda t: t)
             checks.append(("GPT part within size", 0 < len(json.dumps(part, ensure_ascii=False)) <= 6000))
+            # 2026-12-06 config backup: backup.yml through the same container, twice (the second read only differs in time lines)
+            bconf = cb.load_config() | {"devices": ["FNX", "FIOS", "FDEAD"], "telnet_devices": [], "run_timeout_sec": 120}
+            bout = Path(folder) / "configs"
+            brun = lambda jobs: cb.run_backup(jobs, inventory, bconf, known, CRED, None)
+            started = time.time()
+            first = cb.backup(inventory, bconf, bout, datetime.now(timezone.utc), brun, [CRED["password"]], stopped=lambda: None)
+            backup_took = time.time() - started
+            time.sleep(1.1)
+            second = cb.backup(inventory, bconf, bout, datetime.now(timezone.utc), brun, [CRED["password"]], stopped=lambda: None)
+            saved_text = "".join(p.read_text(encoding="utf-8") for p in bout.rglob("*.txt"))
+            fd = first["devices"]
+            checks += [("backup NX-OS and IOS read", fd["FNX"]["status"] == "ok" and fd["FIOS"]["status"] == "ok"),
+                       ("backup dead device = unreachable, not unchanged", fd["FDEAD"]["status"] in ("unreachable", "failed")
+                        and all(f["changed"] is None for f in fd["FDEAD"]["files"].values())),
+                       ("backup secrets masked", "***" in saved_text and not any(s in saved_text for s in ("LEAKED", "$5$", "$9$", CRED["password"]))),
+                       ("backup files 0600", all(p.stat().st_mode & 0o777 == 0o600 for p in bout.rglob("*.txt"))),
+                       ("backup second read unchanged (time lines ignored)",
+                        all(f["changed"] is False for d in ("FNX", "FIOS") for f in second["devices"][d]["files"].values())),
+                       ("backup files once per kind", len(list(bout.rglob("*.txt"))) == 6)]
+            received = [line.split("\t") for line in (Path(folder) / "received.log").read_text().splitlines()]
+            checks.append(("backup sent only its three commands", {c for n, c in received if c.startswith("show") and ("config" in c or "version" in c)}
+                           == {"show running-config", "show startup-config", "show version"}))
+            print(f"backup {backup_took:.0f}s: " + ", ".join(f"{d}={r['status']}" for d, r in fd.items()))
+            # 2026-12-06 change check: reference snapshot (state only), then two post checks with a backup in the same run
+            spec2 = importlib.util.spec_from_file_location("change_verify", ROOT / "scripts/change_verify.py")
+            cv = importlib.util.module_from_spec(spec2)
+            spec2.loader.exec_module(cv)
+            vconf, vdir = cv.load_config(), Path(folder) / "verify"
+            check = lambda d, o, phase, job: cv.run_check(d, o, {"phase": phase, "event_id": job}, inventory, vconf, bconf, brun,
+                                                          [CRED["password"]], vdir, bout)
+            started = time.time()
+            got = {(d, n): check(d, o, phase, f"t{n}")["status"] for d, o in (("FNX", "nxos"), ("FIOS", "ios"))
+                   for n, phase in enumerate(("start", "post", "post"))}
+            verify_took = time.time() - started
+            base = cv.baseline(vdir, "FNX") or {"sections": {}}
+            checks += [("change check start snapshot", got[("FNX", 0)] == "ok" and got[("FIOS", 0)] == "ok"),
+                       ("change check first post = baseline", got[("FNX", 1)] == "no_baseline" and got[("FIOS", 1)] == "no_baseline"),
+                       ("change check second post = no change", got[("FNX", 2)] == "no_change" and got[("FIOS", 2)] == "no_change"),
+                       ("change check parsed all NX-OS sections", sorted(k for k, v in base["sections"].items() if "value" in v)
+                        == ["cdp", "hsrp", "mac_count", "port_channel", "vpc"]),
+                       ("change check dead device = missing", check("FDEAD", "nxos", "post", "t9")["status"] == "missing")]
+            print(f"change check {verify_took:.0f}s: {got}")
             for d in by:
                 print(f"{d:6} {by[d]['status']:8} outputs={len(by[d]['outputs'])} errors={sorted({e['error'] for e in by[d]['errors']})}")
             print(f"wrong password -> {ec.device_record('FIOS', 'ios', bad['FIOS'], [], datetime.now(timezone.utc))['errors']}")

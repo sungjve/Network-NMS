@@ -1,6 +1,6 @@
 # Network NMS — 기술 상세
 
-> 이 문서는 README에 다 담지 못하는 설계·구현 상세다(2026-11-27까지의 README 상세 + 이후 기능). 개요·구성·실행 방법은 [README.md](../README.md)를 본다. 최근 기능은 맨 아래 "L2 장애 자동 대응과 Ansible" 절.
+> 이 문서는 README에 다 담지 못하는 설계·구현 상세다(2026-11-27까지의 README 상세 + 이후 기능). 개요·구성·실행 방법은 [README.md](../README.md)를 본다. 최근 기능은 맨 아래 "L2 장애 자동 대응과 Ansible"(2026-12-02~03)·"Ansible 정기 작업"(2026-12-06) 절.
 > 절 제목에 붙은 날짜는 그 내용을 반영한 날이다. 앞부분의 `n9k-1`(PNET NX-OS 시험 장비) 서술은 초기 검증 기록이다. 이 장비는 2026-11-21 토폴로지 14대 연동 때 빠졌고, 그 주소 `.1`/`.2`는 지금 WAN1/WAN2가 쓴다.
 > 코드·문서에서 `README "절 이름"`으로 가리키는 절은 이 문서에 있다.
 
@@ -413,3 +413,31 @@ Syslog로는 보이지 않는 CPU 과부하·메모리 과다 사용을 사건�
 - 2단계: 분류 캐시에서 읽은 이벤트(`CachedEvent`)는 저장된 JSON에서 `_datetime`만 뺀 문자열을 스냅샷 줄로 재사용하고, 스냅샷은 크기 먼저·바이트로 비교한다. 한 번 돌고 끝나는 프로세스라 `main()`에서 GC를 끈다(메모리 늘지 않음 확인).
 - 운영 1회 약 41~45초 → 26~30초. 운영 복사본 재생에서 스냅샷 4개 파일 바이트 동일, 사건 상태 동일. 빌더 파일을 바꾸면 분류 캐시 지문이 바뀌어 첫 실행만 캐시를 다시 만든다(약 100초).
 - 재생할 때 입력 파일을 그냥 복사하면 파일 식별자가 달라 모든 줄을 새로 넣는다. 복사본을 운영 입력과 같은 식별자로 읽는 재생 래퍼를 썼다(WORKLOG 12-03).
+
+## Ansible 정기 작업
+
+### 정기 설정 백업 (scripts/config_backup.py, 2026-12-06)
+
+- 사용자 승인(2026-12-06): CC1·CC2·SRV1·SRV2(SSH)·1F1(telnet)에서 `show running-config`, `show startup-config`, `show version` 세 명령만 하루 1번 읽는다. 장비 목록·명령은 config/backup.yaml, 계정 이름·이미지·telnet 장비는 config/collect.yaml을 같이 쓴다.
+- 명령 검사 두 곳: 파이썬 `check_backup_command()`(세 문자열과 정확히 같아야 함, 파이프·추가 인자 거부)와 플레이북 assert(`nms_commands | reject('in', nms_backup_allowed)`). 설정 파일에 다른 명령이 하나라도 있으면 로그인 전에 멈춘다. 사건 증거 수집(evidence_collect.py `check_command()`, collect.yml)은 지금도 running-config를 거부한다. `ansible_inventory()`·`run_ansible()`에 선택 인자 `checker`만 더했고 기본값은 그대로 `check_command`다.
+- 비밀값: `evidence_collect.mask()`·`secret_values()`를 그대로 쓰고, 그 앞에 설정 줄 규칙을 하나 더 둔다. 설정 줄은 `password 5 $5$…`처럼 형식 숫자 뒤에 해시가 오므로 `mask()`만 쓰면 해시가 남는다. 그래서 첫 비밀 키워드(password·secret·community·key·key-string·md5·priv 등) 뒤를 줄 끝까지 `***`로 바꾸고, 키워드가 없는 자리(`snmp-server host … version 2c <community>`, IOS `standby N authentication <키>`)와 `$n$…`·긴 `0x…` 값도 가린다. 가린 결과만 저장한다.
+- 저장: `data/configs/<장비>/<KST 시각>-<running|startup|version>.txt`(0600, 폴더 0700). 직전 저장본과 비교해 다를 때만 새 파일을 만든다. 비교에서 빼는 줄(`!Time:`, `Current configuration : N bytes`, `! Last configuration change at`, uptime 등)은 config/backup.yaml `ignore_lines`다. 장비·종류별 30개를 넘으면 오래된 것부터 지운다(이 스크립트가 만든 이름 형식의 파일만). 디스크가 95% 이상이면 로그인하지 않고 멈춘다.
+- 결과 요약 `data/configs/last_run.json`: 장비별 `status`(ok/partial/failed/unreachable/missing), 종류별 `changed`(true/false, 읽지 못하면 null과 `error`), 새 파일이면 `diff_lines`(직전 저장본과 달라진 줄 수), `startup_differs_lines`(저장 안 한 변경 줄 수, 참고용). 읽지 못한 것은 "변경 없음"으로 쓰지 않는다.
+- 정지: 감지기 정지 스위치(data/remediation/STOP)가 있거나 remediation.yaml `enabled: false`면 로그인하지 않는다(사용자 지시). AI·Discord·Loki로는 아무것도 보내지 않는다.
+- 실행: `python3 scripts/config_backup.py plan`(접속 없음), `run --dry-run`(검사만), `run`, `show CC1 [--cat running]`. 타이머 원본 config/systemd/network-nms-backup.{service,timer}(매일 04:00 KST, `Persistent=true`). 설치는 하지 않았다(WORKLOG 2026-12-06에 설치 명령).
+- 이미지: 플레이북이 이미지 안에 복사되므로 `docker build -t network-nms-ansible:1 ansible`로 다시 만들었다(패키지 층은 캐시 그대로, 새 패키지 없음). 이전 이미지는 `network-nms-ansible:1-pre-backup-2026-12-06` 태그로 남겼다.
+- 시험: tests/test_config_backup.py(합성), `scripts/ansible_selftest.py`(가짜 NX-OS·IOS 장비에 SSH로 두 번 백업: 가림, 0600, 두 번째는 시각 줄만 달라 새 파일 없음, 죽은 장비는 unreachable). telnet 경로(1F1)는 가짜 장비가 없어 PNET에서 처음 확인한다(INTEGRATION_CHECKLIST B-1~B-3).
+- PNET 실측(2026-12-06 16:42 KST): 5대 모두 ok, 49.9초. 저장 파일에 `$n$`·0x 해시와 .env 비밀값 0건, 1F1 telnet running은 `end`로 끝남. 실기에서 두 가지를 고쳤다: NX-OS `!No configuration change since last restart` 줄(running·startup 1줄 차이 → 비교 제외), 기본 `rmon event … trap public`(community 위치 → 가림). 두 번째 실행은 5대 모두 "같음". 그 직후 16:44부터 PNET 전체가 응답하지 않아(백업은 show만 읽음) 그 사이 실행은 unreachable/failed로 남았다.
+
+### 변경 작업 전후 비교 (scripts/change_verify.py, 감지기, 2026-12-06)
+
+> **지금은 꺼 둠** (2026-12-06 사용자 결정, 실장비 미검증): config/verify.yaml `enabled: false`. 켤 때는 `true`로 바꾸고 감지기를 재시작한 뒤 INTEGRATION_CHECKLIST B-4·B-5를 확인한다. 꺼져 있으면 감지기는 변경을 기다리지 않고, 매일 백업도 상태 명령 없이 세 명령만 읽는다.
+
+
+- 사람의 설정 변경 로그(감지기 `CONFIG_CHANGE`, Ansible 계정 자신의 변경은 제외)를 보면 감지기의 `ChangeWatcher`가 그 장비를 기다린다. 첫 로그에 바로 **참고 스냅샷**(reason start, 기준점 아님)을 남기고, 마지막 변경 뒤 `remediation.yaml limits.recent_config_change_sec`(600초) 동안 새 변경이 없으면 **사후 점검**을 1번 한다. 기다리는 중 새 변경이 오면 다시 기다린다. 같은 장비의 진단·복구 작업과는 겹치지 않고(busy), 정지 스위치(STOP)가 있으면 시작하지 않는다. 대상·명령은 config/verify.yaml(CC1·CC2·SRV1·SRV2·1F1).
+- 상태 스냅샷은 show 출력에서 뽑은 **구조화 값만**: NX-OS `show vpc brief`(peer·keep-alive·peer-link·vPC별 상태), `show port-channel summary`(Po별 플래그·멤버), `show hsrp brief`(그룹별 역할), `show mac address-table count`(합계, PNET 실기 확인 필요), `show cdp neighbors`(포트별 이웃). IOS는 `show etherchannel summary`, `show standby brief`, `show cdp neighbors`. 원문은 `evidence_collect.mask()`로 가려 data/verify/<장비>/raw에 따로 둔다. 읽지 못한 절은 `error`로 남기고 비교하지 않는다("비교 못 함"으로 표시, "차이 없음"으로 쓰지 않음).
+- 사후 점검은 `config_backup.backup()`을 그 장비 하나로 부르면서 상태 명령을 같은 컨테이너 실행에 싣는다(backup.yml assert: 백업 세 명령 + 일반 show만, running-config 등은 세 명령 밖에서 거부). 그래서 설정 백업도 함께 남고, 메시지에는 직전 백업과의 **가린 설정 diff 줄 수만** 붙인다(내용은 서버에만). 이 실행의 요약은 data/configs/last_verify_backup.json이라 매일 요약(last_run.json)을 덮지 않는다.
+- 기준점(data/verify/<장비>/baseline.json): (1) 매일 백업(`config_backup.py run`)이 같은 실행에서 읽은 상태, (2) 사후 점검이 차이 없음·비교 못 한 절 없음으로 끝나면 그 스냅샷, (3) 기준점이 없으면 첫 사후 점검 결과(`no_baseline`). 차이가 있으면 기준점은 그대로 둔다(다음 매일 백업까지 같은 차이를 다시 알린다). 참고 스냅샷은 기준점이 되지 않는다.
+- 결과는 data/verify/results.jsonl(0600)에 status `changed`/`no_change`/`no_baseline`/`missing`로 남는다. 빌더가 `changed`만 `change_verification` 이벤트로 읽어(운영 inventory일 때만, `--change-results`) 사건 1건을 만든다(POINT_KINDS: 15분 조용하면 자동 종료). AI 대상이 아니고(`AI_SKIP_KINDS`) Discord 1메시지에 "작업 전후 차이"(예: "Po13 멤버 Eth1/9 사라짐", "HSRP 110(Vlan110) Active→Standby", "vPC 13(Po13) up→down", "CDP 이웃 1F2(Eth1/6) 사라짐", 큰 MAC 수 변화), 비교 못 한 절, 설정 diff 줄 수, 기준점 시각, 가린 변경 로그 줄 마지막 3개를 붙인다. 근거: 결과 사건의 event_id를 감지기 작업이 미리 `trigger_event_ids`에 넣으므로 NMS 6이 작업을 사건에 붙이고, 사건에는 변경 로그 줄의 빌더 event_id(`config_change_event_ids`)가 들어간다(시간만으로 묶지 않음).
+- 아무것도 되돌리지 않는다. 판단과 조치는 사람이 한다. 감지기 유닛 ReadWritePaths에 data/verify·data/configs를 더했다.
+- 시험: tests/test_change_verify.py(실제 PNET 출력 샘플로 파서, 차이 문구, 기준점 규칙, 대기 타이머 재시작, 진단과 겹침, 정지 스위치, 변경 로그 가림, 빌더 이벤트), `scripts/ansible_selftest.py`(가짜 장비: 참고 스냅샷 → 첫 사후 점검 기준점 → 두 번째 차이 없음, 죽은 장비 missing).

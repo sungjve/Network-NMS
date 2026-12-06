@@ -60,7 +60,7 @@ class CommandTest(unittest.TestCase):
         modules = set(re.findall(r"^      ?(ansible\.[a-z_.]+|cisco\.[a-z_.]+):", text, re.M))
         self.assertEqual(modules, {"ansible.builtin.assert", "ansible.netcommon.cli_command", "ansible.builtin.copy"})
         self.assertNotIn("config", " ".join(modules))
-        self.assertEqual(sorted(p.name for p in (ROOT / "ansible/playbooks").iterdir()), ["collect.yml", "collect_telnet.yml", "port_recover_telnet.yml"])
+        self.assertEqual(sorted(p.name for p in (ROOT / "ansible/playbooks").iterdir()), ["backup.yml", "backup_telnet.yml", "collect.yml", "collect_telnet.yml", "port_recover_telnet.yml"])
         telnet = (ROOT / "ansible/playbooks/collect_telnet.yml").read_text(encoding="utf-8")
         self.assertIn("reject('match', '^show [A-Za-z0-9 ./_:-]+$')", telnet)
         self.assertNotRegex(telnet, r"configure|shutdown")

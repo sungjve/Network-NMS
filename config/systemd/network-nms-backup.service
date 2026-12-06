@@ -1,0 +1,16 @@
+[Unit]
+Description=Network NMS daily configuration backup (Ansible, read only: show running-config / startup-config / version)
+
+[Service]
+Type=oneshot
+# 2026-12-06 user approved for CC1·CC2·SRV1·SRV2·1F1 (config/backup.yaml). Masked files only, data/configs (0600).
+# Nothing goes to the AI, Discord or Loki. Skips while data/remediation/STOP exists or remediation.yaml enabled: false.
+ExecStart=/usr/bin/python3 /root/Network_NMS/scripts/config_backup.py run
+Environment=PYTHONDONTWRITEBYTECODE=1
+LogLevelMax=notice
+TimeoutStartSec=900
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/root/Network_NMS/data/configs

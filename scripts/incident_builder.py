@@ -121,7 +121,8 @@ NXOS_MACMOVE = re.compile(r"Mac\s+(\S+)\s+in vlan\s+(\d+)\s+has moved\s+(?:from|
 # Point events have no recovery message: they close after this long without a new event of the same incident.
 # 2026-11-23: a device_restart not absorbed by a device-failure candidate becomes its own point incident.
 # 2026-11-26: address_conflict (ARP collision / duplicate address) has no recovery message either.
-POINT_KINDS = {"asa_failover", "mac_flapping", "device_restart", "address_conflict", "eem_test"}
+POINT_KINDS = {"asa_failover", "mac_flapping", "device_restart", "address_conflict", "eem_test",
+               "change_verification"}  # 2026-12-06: change check results (change_verify.py), closed after the quiet period
 POINT_QUIET = timedelta(minutes=15)  # proposal (INTEGRATION_CHECKLIST F-20)
 CONFIG_BEFORE, CONFIG_AFTER = timedelta(seconds=300), timedelta(seconds=120)  # proposal; incident time - before ~ + after
 RESTART_BEFORE, RESTART_AFTER = timedelta(seconds=60), timedelta(minutes=30)   # a reload logs on the way back up
@@ -2103,6 +2104,8 @@ def main() -> None:
     parser.add_argument("--snmp-poll", type=float, default=SNMP_POLL.total_seconds())
     parser.add_argument("--resource-alerts", choices=["on", "off"], default="on",
                         help="with --snmp-source: CPU / memory threshold incidents from the same source (stage 3)")
+    parser.add_argument("--change-results", type=Path, default=None,
+                        help="change check results (change_verify.py); default data/verify/results.jsonl with the production inventory only")
     parser.add_argument("--interface-aliases", type=Path, default=ROOT / "config/interface-aliases.csv",
                         help="per-device interface aliases (ASA nameif -> port); a missing file means none")
     parser.add_argument("--vrf-zones", type=Path, default=ROOT / "config/vrf-zones.csv",
@@ -2221,6 +2224,11 @@ def run(args, parser, state: Path) -> None:
                     db.execute("RELEASE resources")
             resources.ensure_schema(db)
             events = events + [historic_source_ip(e) for e in resources.load_events(db, devices)]
+            # 2026-12-06: change check results with differences -> change_verification events (like the resource records)
+            changes_path = args.change_results or (ROOT / "data/verify/results.jsonl"
+                                                   if args.inventory.resolve() == (ROOT / "inventory.csv").resolve() else None)
+            if changes_path is not None:
+                events = events + load_sibling("change_verify").load_events(changes_path, devices)
             close_rows, close_bad = closes.load(state.parent / closes.FILE_NAME)
             if close_bad:
                 print(f"{'<4>' if quiet else ''}manual_closes_unreadable lines={close_bad}")

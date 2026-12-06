@@ -1,0 +1,41 @@
+---
+# Daily configuration backup over telnet (IOS 1F1 has no SSH in this PNET image). 2026-12-06 user approved.
+# Same allow-list as backup.yml. The raw session text goes back; scripts/config_backup.py splits it per command and masks
+# secrets before anything is stored.
+- name: Read configuration for the backup over telnet
+  hosts: all
+  gather_facts: false
+  connection: local
+  vars:
+    nms_backup_allowed: [show running-config, show startup-config, show version]
+  tasks:
+    - name: Refuse anything but the three backup commands and plain show commands
+      ansible.builtin.assert:
+        that:
+          - nms_commands | length > 0
+          # 2026-12-06: anything else must be a plain show command for the change check (change_verify.py)
+          - nms_commands | reject('in', nms_backup_allowed) | reject('match', '^show [A-Za-z0-9 ./_:-]+$') | list | length == 0
+          - nms_commands | reject('in', nms_backup_allowed) | select('search', '(?i)running-config|startup-config|tech-support') | list | length == 0
+        quiet: true
+
+    - name: Run the commands in one session
+      ansible.netcommon.telnet:
+        host: "{{ ansible_host }}"
+        user: "{{ lookup('env', 'NMS_USER') }}"
+        password: "{{ lookup('env', 'NMS_PASSWORD') }}"
+        login_prompt: "Username: "
+        password_prompt: "Password: "
+        prompts: ["{{ inventory_hostname }}[>#]"]
+        timeout: 60
+        command: "{{ ['terminal length 0'] + nms_commands }}"
+      register: nms_session
+      ignore_errors: true
+      no_log: true
+
+    - name: Hand the output back
+      ansible.builtin.copy:
+        dest: "/work/out/{{ inventory_hostname }}.json"
+        mode: "0600"
+        content: "{{ {'telnet': nms_session.stdout | default(''), 'commands': nms_commands, 'failed': nms_session.failed | default(true),
+                      'msg': nms_session.msg | default('')} | to_json }}"
+      no_log: true

@@ -167,6 +167,16 @@ docker logs --since 2m network-nms-alloy-1 2>&1 | grep -iE 'error|listening'
 | N-12 | 수집 출력을 넣은 GPT 판단 | 허락 후 실호출, tests/ai_expectations.json 기준 | 확정 남용 없음, 수집 시각과 로그 시각 구분 | `COLLECTED_PROMPT`, `ai.max_chars`·`max_wait_sec`(제안값) | 진행 중(2026-12-01 실호출 2회: 스키마 ok·규칙 위반 0·확정 없음. 출력이 잘려 멤버 상태를 못 본 경우 있음) |
 | N-13 | 감지기 MAC flap: IOS `SW_MATM-4-MACFLAP_NOTIF`("Host … in vlan N is flapping between port A and port B", Cisco 문서 형식)·NX-OS `L2FM_MAC_MOVE`("… moved from A to B", mac-move 알림을 켠 경우) 원문 | access(IOS)에 루프를 만들어 원문 확보, `python3 scripts/detector.py --test`로 분류·`mac_flap_info()` 확인 | mac_flap, VLAN·포트 2개 추출 | `detector.py` `MAC_FLAP_PORTS`·`MAC_FLAP_VLAN` | 미확인(NX-OS `L2FM_MAC_FLAP_DISABLE_LEARN`은 11-28~30 실제 원문 58건으로 확인, 포트 없음) |
 
+## 6-1) Ansible 정기 작업 (2026-12-06)
+
+| ID | 항목 | 확인 방법 | 기대 결과 | 확인 후 바꿀 곳 | 상태 |
+|---|---|---|---|---|---|
+| B-1 | 정기 설정 백업 첫 PNET 실행(CC1·CC2·SRV1·SRV2 SSH, 1F1 telnet) | 사용자 승인 후 서버: `python3 scripts/config_backup.py run`, `python3 scripts/config_backup.py show CC1` | 5대 모두 ok, 장비마다 running·startup·version 파일 1개씩(0600), 파일 안 비밀값은 `***`(`grep -E '\$[0-9]\$' data/configs -r` 결과 없음) | 실패 이유별: config/backup.yaml `run_timeout_sec`, data/ansible/known_hosts | 확인(2026-12-06 16:42 PNET: 5대 ok, 49.9초, 해시·.env 비밀값 0건) |
+| B-2 | IOS 1F1 telnet으로 긴 show running-config 받기(PNET 실기 확인 필요) | B-1의 1F1 결과 | running 파일이 `end`로 끝남(중간 잘림 없음), startup·version도 분리됨 | ansible/playbooks/backup_telnet.yml `timeout`, scripts/evidence_collect.py `split_telnet()` | 확인(2026-12-06: 1F1 running이 end로 끝남, startup·version 분리) |
+| B-3 | 매번 바뀌는 줄 목록(PNET 실기 확인 필요) | B-1 직후 한 번 더 `run` | 두 번째 실행은 5대 모두 `same`(새 파일 없음) | config/backup.yaml `ignore_lines` | 확인(2026-12-06: NX-OS `!No configuration change since last restart` 추가 후 두 번째 실행 5대 same) |
+| B-4 | 변경 작업 전후 비교(사용자 시험) — 2026-12-06 기능 꺼 둠, 켤 때 확인 | CC1에서 쓰지 않는 VLAN description 한 줄 변경 → 10분 뒤 결과 `python3 scripts/change_verify.py show CC1`, 그다음 시험용 Po 멤버 하나 shutdown → 10분 뒤 Discord "변경 작업 확인"(원복은 사용자) | 첫 번째: no_change(또는 기준점 없으면 no_baseline), 사건 없음. 두 번째: Po 멤버 차이 문구 + 설정 diff 줄 수, 사건 1건·Discord 1메시지 | config/verify.yaml, scripts/change_verify.py 파서 | 미확인 |
+| B-5 | `show mac address-table count` — 2026-12-06 기능 꺼 둠, 켤 때 확인·`show cdp neighbors` 출력 형식(PNET 실기 확인 필요) | B-4 사후 점검의 data/verify/CC1/raw, 1F1 raw | 스냅샷의 mac_count·cdp 절이 value(unparsed 아님) | scripts/change_verify.py `parse_mac_count()`·`parse_cdp()` | 미확인 |
+
 ## 7) Grafana 대시보드
 
 대시보드 확인 항목(G-1~G-9)과 절차는 [GRAFANA_CHECKLIST.md](GRAFANA_CHECKLIST.md)로 옮겼습니다(2026-11-20). 위 1)~6)을 마친 뒤 그 문서를 씁니다.
@@ -182,3 +192,4 @@ docker logs --since 2m network-nms-alloy-1 2>&1 | grep -iE 'error|listening'
 - 2026-11-28: R-11 해소, R-13(주소표 변경 뒤 Telegraf·Alloy 반영) 추가.
 - 2026-11-28: T-8(ASA 재구성 뒤 토폴로지 행) 추가.
 - 2026-12-02: N-13(감지기 MAC flap IOS·NX-OS MAC_MOVE 원문) 추가.
+- 2026-12-06: 6-1) Ansible 정기 작업 B-1~B-3(설정 백업)·B-4~B-5(변경 작업 전후 비교) 추가. B-1~B-3 PNET 확인.

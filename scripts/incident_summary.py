@@ -37,7 +37,7 @@ KIND_LABEL = {"interface_link_failure": "링크 장애", "port_channel_down": "P
               "device_failure_candidate": "장비 장애 후보", "ospf_neighbor_down": "OSPF 이웃 끊김",
               "bgp_neighbor_down": "BGP 이웃 끊김", "hsrp_role_change": "HSRP 역할 변경", "asa_failover": "ASA Failover",
               "stp_loopguard_block": "STP Loop Guard", "stp_rootguard_block": "STP Root Guard",
-              "system_memory_alert": "메모리 경보", "cpu_high": "CPU 과부하", "memory_high": "메모리 과다 사용", "device_restart": "장비 재부팅", "address_conflict": "주소 충돌(ARP)", "eem_test": "EEM 모의 시험", "collection_path_lost": "수집 경로 끊김"}
+              "system_memory_alert": "메모리 경보", "cpu_high": "CPU 과부하", "memory_high": "메모리 과다 사용", "device_restart": "장비 재부팅", "address_conflict": "주소 충돌(ARP)", "eem_test": "EEM 모의 시험", "change_verification": "변경 작업 확인", "collection_path_lost": "수집 경로 끊김"}
 AI_LABEL = {"pending": "분석 대기", "running": "분석 중", "success": "분석 완료", "failed": "분석 실패",
             "capped": "한도 초과", "skipped": "생략"}
 MAX_LINES_PER_PUSH = 2000

@@ -7,6 +7,7 @@ import os
 import socket
 import sys
 import threading
+import time
 
 import paramiko
 
@@ -18,6 +19,29 @@ OUT = {"show clock": "09:00:00.000 UTC Tue Dec 1 2026", "show port-channel summa
        "show interface Ethernet1/4": "Ethernet1/4 is down (Link not connected)\nsnmp-server community LEAKED-COMMUNITY ro",
        "show interfaces Ethernet0/0": "Ethernet0/0 is up, line protocol is up\n username x secret 5 LEAKED-HASH",
        "show failover": "Failover On\nThis host: Primary - Active"}
+# 2026-12-06 config backup (scripts/config_backup.py): per OS, with secrets that must be masked and a time line that changes
+OUT_OS = {("nxos", "show running-config"): "!Command: show running-config\n!Time: {now}\nversion 10.5(2)\nhostname FNX\n"
+                                           "username admin password 5 $5$FAKEHASH$LEAKEDHASHLEAKEDHASH  role network-admin\n"
+                                           "snmp-server community LEAKED-COMMUNITY group network-operator\ninterface Ethernet1/4\n  channel-group 11 mode active",
+          ("nxos", "show startup-config"): "!Command: show startup-config\n!Time: {now}\nversion 10.5(2)\nhostname FNX",
+          ("nxos", "show version"): "NXOS: version 10.5(2)\nKernel uptime is 0 day(s), 0 hour(s), {now}",
+          ("ios", "show running-config"): "Building configuration...\n\nCurrent configuration : 999 bytes\n! Last configuration change at {now}\n"
+                                          "hostname FIOS\nenable secret 9 $9$LEAKEDHASH\nline vty 0 4\n password 7 LEAKED0822\nend",
+          ("ios", "show startup-config"): "Using 999 out of 262144 bytes\nhostname FIOS\nend",
+          ("ios", "show version"): "Cisco IOS Software, Version 15.2\nFIOS uptime is {now}",
+          # 2026-12-06 change check (change_verify.py): state commands
+          ("nxos", "show vpc brief"): "Peer status                       : peer adjacency formed ok\nvPC keep-alive status             : peer is alive\n"
+                                      "vPC status\n----\nId    Port          Status Consistency Reason                Active vlans\n"
+                                      "11    Po11          up     success     success               110",
+          ("nxos", "show hsrp brief"): " Interface   Grp  Prio P State    Active addr      Standby addr     Group addr\n"
+                                       "  Vlan110     110  110  P Active   local            192.0.2.3        192.0.2.1       (conf)",
+          ("nxos", "show mac address-table count"): "Total MAC Addresses in Use:             25",
+          ("nxos", "show cdp neighbors"): "Device-ID          Local Intrfce  Hldtme Capability  Platform      Port ID\n"
+                                          "FIOS               Eth1/4         170    R S I     Linux Unix    Eth0/0",
+          ("ios", "show standby brief"): "Interface   Grp  Pri P State   Active          Standby         Virtual IP\n"
+                                         "Vl110       110  100 P Standby 192.0.2.2       local           192.0.2.1",
+          ("ios", "show cdp neighbors"): "Device ID        Local Intrfce     Holdtme    Capability  Platform  Port ID\n"
+                                         "FNX              Eth 0/0           155             R S C  N9K-C9300 Eth 1/4"}
 lock = threading.Lock()
 
 
@@ -79,6 +103,8 @@ def serve(conn, name, os_name, key):
                     body = ""
                 elif line == "show privilege":
                     body = "Current privilege level is 15"
+                elif (os_name, line) in OUT_OS:
+                    body = OUT_OS[(os_name, line)].format(now=time.strftime("%H:%M:%S") + f".{time.time_ns() % 10**6}")
                 elif line.startswith("show "):
                     body = OUT.get(line, "% Invalid command at '^' marker.")
                 else:

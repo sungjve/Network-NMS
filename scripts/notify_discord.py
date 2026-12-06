@@ -40,7 +40,7 @@ STATE_LABEL = {"detected": "감지", "updated": "갱신", "partial_recovery": "�
                "merged": "병합됨", "reclassified": "재분류됨"}
 STATUS_LABEL = {"open": "장애 중", "partial_recovery": "부분 복구", "recovered": "복구"}
 KIND_LABEL = {"interface_link_failure": "링크 장애", "port_channel_down": "Port-channel 장애",
-              "redundancy_degraded": "이중화 저하", "vpc_peer_link_down": "vPC Peer-link 장애", "vpc_keepalive_down": "vPC Keepalive 장애", "mac_flapping": "MAC flapping(L2 루프 의심)", "asa_failover": "ASA Failover", "cpu_high": "CPU 과부하", "memory_high": "메모리 과다 사용", "device_restart": "장비 재부팅", "address_conflict": "주소 충돌(ARP)", "eem_test": "EEM 모의 시험", "collection_path_lost": "수집 경로 끊김",
+              "redundancy_degraded": "이중화 저하", "vpc_peer_link_down": "vPC Peer-link 장애", "vpc_keepalive_down": "vPC Keepalive 장애", "mac_flapping": "MAC flapping(L2 루프 의심)", "asa_failover": "ASA Failover", "cpu_high": "CPU 과부하", "memory_high": "메모리 과다 사용", "device_restart": "장비 재부팅", "address_conflict": "주소 충돌(ARP)", "eem_test": "EEM 모의 시험", "change_verification": "변경 작업 확인", "collection_path_lost": "수집 경로 끊김",
               "device_failure_candidate": "장비 장애 후보", "ospf_neighbor_down": "OSPF 이웃 끊김",
               "bgp_neighbor_down": "BGP 이웃 끊김", "hsrp_role_change": "HSRP 역할 변경"}
 ALIVE_ISOLATED = "연결 링크 대부분 장애(장비는 응답 중)"
@@ -232,6 +232,25 @@ def target_lines(incident: dict) -> list[str]:
     return out
 
 
+def change_text(incident: dict) -> str | None:
+    """change_verification (2026-12-06): what differs from the state before the work, the masked change log lines it
+    followed and how many configuration lines changed. Nothing is rolled back."""
+    rows = [e for e in incident.get("evidence", []) if e.get("kind") == "change_verification"]
+    if not rows:
+        return None
+    last = rows[-1]
+    lines = [f"• {d}" for d in last.get("differences") or []]
+    if last.get("uncompared"):
+        lines.append("비교 못 함: " + ", ".join(last["uncompared"]))
+    if last.get("backup_diff_lines") is not None:
+        lines.append(f"설정 diff {last['backup_diff_lines']}줄(내용은 서버에만)")
+    base = last.get("baseline_at")
+    lines.append(f"기준: {kst(base)} ({last.get('baseline_reason') or '-'}) · 변경 로그 {len(last.get('config_change_event_ids') or [])}줄")
+    for line in (last.get("config_changes") or [])[-3:]:
+        lines.append(f"`{clip(line, 160)}`")
+    return "\n".join(lines)
+
+
 def topology_text(incident: dict) -> str | None:
     topo = incident.get("topology")
     if not topo:
@@ -284,7 +303,7 @@ def warnings_text(incident: dict) -> str | None:
 READ_ONLY_PREFIXES = ("show ", "ping ", "traceroute ", "display ", "dir ", "more ")
 AI_FAILED_TEXT = "AI 분석 실패 — 기본 정보로 판단"
 AI_CAPPED_TEXT = "오늘 AI 분석 한도 초과 — 기본 정보로 판단"
-AI_SKIPPED_TEXT = "AI 분석 안 함(EEM 모의 시험·수집 경로 알림)"
+AI_SKIPPED_TEXT = "AI 분석 안 함(EEM 모의 시험·수집 경로·변경 작업 확인 알림)"
 
 
 def ai_text(row: dict) -> str:
@@ -395,7 +414,8 @@ def build_payload(row: dict, incident: dict | None, notify_state: str, config: d
             description = "분류 규칙·토폴로지·inventory 변경 등으로 이 사건의 근거가 더 이상 사건을 만들지 않습니다."
         field("사건 ID", f"`{row['incident_id']}`", True)
     else:
-        what = incident.get("interface") or incident.get("neighbor") or incident.get("scope") or ""
+        change = incident.get("kind") == "change_verification"  # 2026-12-06: no port; "config_verify — down" misleads
+        what = "" if change else incident.get("interface") or incident.get("neighbor") or incident.get("scope") or ""
         kind = port_block_kind(incident) or KIND_LABEL.get(incident.get("kind"), incident.get("kind"))
         if (found := remediation_state(incident)) and notify_state in {"detected", "updated", "recovered", "partial_recovery"}:
             label = found[0]
@@ -421,7 +441,8 @@ def build_payload(row: dict, incident: dict | None, notify_state: str, config: d
         elif closed:
             # point events (ASA failover, MAC flapping) have no recovery log; closed after a quiet period
             description += f"\n복구 로그가 없는 종류라 {closed['quiet_sec'] // 60}분간 새 로그가 없어 자동 종료(마지막 로그 {kst(closed['last_event_at'])})"
-        field("영향 대상", lines_with_more(target_lines(incident), FIELD_VALUE_MAX))
+        field("작업 전후 차이", change_text(incident))
+        field("영향 대상", None if change else lines_with_more(target_lines(incident), FIELD_VALUE_MAX))
         field("자동 복구", remediation_text(incident))
         field("토폴로지", topology_text(incident))
         field("SNMP", snmp_text(incident))

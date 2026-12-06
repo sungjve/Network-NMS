@@ -47,7 +47,8 @@ ANSIBLE_USER = ""          # main()에서 .env의 NMS_SSH_USER로 채움 (Ansibl
 
 # 자동화 작업마다 한 줄 → data/automation/automation-events.jsonl, 그리고 Loki(source_kind=automation)로 바로
 AUTOMATION_LOG = BASE / "data/automation/automation-events.jsonl"
-RESULT_DIRS = {"diagnose.yml": BASE / "data/evidence/diag", "port_recover.yml": BASE / "data/remediation"}
+RESULT_DIRS = {"diagnose.yml": BASE / "data/evidence/diag", "port_recover.yml": BASE / "data/remediation",
+               "verify.yml": BASE / "data/verify/jobs"}   # 2026-12-06 change check (change_verify.py)
 STATE_FILE = BASE / "data/remediation/state.json"   # 포트별 복구 시각 (재시작 뒤에도 30분·하루 3회 유지)
 
 DIAG_COOLDOWN_SEC = 300     # 같은 장비·유형·포트 진단은 5분에 1번
@@ -164,8 +165,9 @@ class RemediationPolicy:
         m = CONFIG_USER.search(message)
         user = next((u for u in (m.groups() if m else ()) if u), "")
         if ANSIBLE_USER and user == ANSIBLE_USER:
-            return                                 # Ansible 자신의 변경은 관리자 작업으로 보지 않음
+            return False                           # Ansible 자신의 변경은 관리자 작업으로 보지 않음
         self.last_config_change[device] = now
+        return True
 
     def note_block(self, device, intf, now, cause="bpduguard"):
         self.recent_blocks.append((now, device, intf, cause))
@@ -257,6 +259,18 @@ class AnsibleRunner:
         with USAGE_LOCK:                             # 동시 작업이 같은 파일을 읽고 쓰므로 (2026-12-02)
             ec.write_json(self.evidence_dir / "usage.json", {"day": datetime.now(KST).date().isoformat(),
                                                               "sessions": ec.sessions_today(self.evidence_dir, datetime.now(timezone.utc)) + 1})
+        if playbook == "verify.yml":                 # 2026-12-06 변경 작업 확인: 읽기 전용(상태 show + 사후 백업)
+            cv = _sibling("change_verify")
+            cb = cv._sibling("config_backup")
+            backup_config = cb.load_config()
+            result = cv.run_check(device, self.inventory[device]["os"], extra, self.inventory, cv.load_config(), backup_config,
+                                  lambda jobs: cb.run_backup(jobs, self.inventory, backup_config, self.known_hosts, self.credentials,
+                                                             BASE / "data/configs/.work"), self.literals)
+            record = {"event_id": extra["event_id"], "device": device, "phase": extra["phase"], "status": result["status"],
+                      **{k: result[k] for k in ("differences", "uncompared", "backup_diff_lines", "record_id") if k in result},
+                      "started": datetime.fromtimestamp(now, KST).isoformat(), "finished": datetime.now(KST).isoformat()}
+            ec.write_json(RESULT_DIRS[playbook] / f"{extra['event_id']}_{device}.json", record)
+            return (1 if result["status"] == "missing" else 0), result["status"]
         if playbook == "port_recover.yml":
             if device not in ec.telnet_devices(self.config):
                 return 1, "not_a_telnet_access_switch"
@@ -300,6 +314,8 @@ class Detector:
         self.pending = {}           # 장비 → {"since": 시각, "ports": [...]}  bpduguard 보류
         self.calls_inline = []      # threaded=False(시험)일 때 실행 대기 작업
         self.lock = threading.Lock()
+        self.watcher = None         # 2026-12-06 변경 작업 확인(change_verify.ChangeWatcher). main()에서 config/verify.yaml로 켬
+        self.mask = _sibling("evidence_collect").mask
 
     def handle(self, line, event_id=None):
         """event_id: the incident builder's id of this input line (LineReader). Jobs keep it as trigger_event_ids."""
@@ -321,7 +337,9 @@ class Detector:
 
         self.policy.reload()
         if CONFIG_CHANGE.search(msg):
-            self.policy.note_config_change(device, msg, now)
+            if self.policy.note_config_change(device, msg, now) and self.watcher is not None:
+                with self.lock:                     # 사람의 변경만: 작업 직후 참고 스냅샷, 마지막 변경 10분 뒤 사후 점검
+                    self.watcher.note_change(device, now, event_id, self.mask(msg[:300]))
             return None
 
         event_type, intf, cause = classify(msg)
@@ -368,6 +386,7 @@ class Detector:
     def flush_pending(self, now=None):
         """보류한 bpduguard 차단을 판정한다. 1초마다 호출 (시험에서는 직접 호출)."""
         r = self._flush(now)
+        self._verify_tick(self.clock() if now is None else now)
         if not self.threaded:
             self.run_inline()
         return r
@@ -444,11 +463,29 @@ class Detector:
             extra["trigger_event_ids"] = list(triggers)
         return self._start_locked(device, "loop" if event_type == "l2_loop" else "diagnose", "diagnose.yml", extra)
 
+    def _verify_tick(self, now):
+        """변경 작업 확인(2026-12-06): 처음 변경 로그 → 참고 스냅샷, 마지막 변경 뒤 settle 초 동안 조용 → 사후 점검.
+        같은 장비의 진단·복구 작업과 겹치지 않는다(busy). 정지 스위치가 있으면 시작하지 않는다."""
+        if self.watcher is None:
+            return
+        with self.lock:
+            if KILL_SWITCH.exists():
+                return
+            for device, phase in self.watcher.due(now, self.busy):
+                info = self.watcher.begin(device, phase)
+                job_id = f"verify-{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
+                triggers = list(info["change_event_ids"])
+                if phase == "post":   # 결과 사건의 근거 ID — NMS 6이 이 작업을 그 사건에 붙인다
+                    triggers.append(_sibling("change_verify").record_id(device, job_id))
+                extra = {"event_type": "change_verify_start" if phase == "start" else "change_verify", "intf": "", "event_id": job_id,
+                         **info, "trigger_event_ids": triggers}
+                self._start_locked(device, "verify", "verify.yml", extra)
+
     def _start_locked(self, device, action, playbook, extra):
         """self.lock 을 잡은 상태에서 호출. 장비를 busy로 표시하고 플레이북 실행."""
         self.busy.add(device)
         prefix = "rem" if action == "recover" else "diag"
-        extra["event_id"] = f"{prefix}-{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
+        extra.setdefault("event_id", f"{prefix}-{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}")
         if self.threaded:
             threading.Thread(target=self._run, args=(device, playbook, extra), daemon=True).start()
         else:
@@ -466,12 +503,15 @@ class Detector:
         finally:
             with self.lock:
                 self.busy.discard(device)
+                if playbook == "verify.yml" and self.watcher is not None:
+                    self.watcher.finished(device, extra["phase"], extra["last_seen"])
 
 
 def run_job(runner, device, playbook, extra):
     """작업 하나를 실행하고 시작·끝을 자동화 이력(파일 + Loki)에 남긴다. 감지기 자동 작업과 관리자 승인 복구가 함께 쓴다."""
     t0 = time.time()
-    job = "recover" if playbook == "port_recover.yml" else ("loop" if extra.get("event_type") == "l2_loop" else "diagnose")
+    job = "recover" if playbook == "port_recover.yml" else "verify" if playbook == "verify.yml" else \
+        ("loop" if extra.get("event_type") == "l2_loop" else "diagnose")
     base = {"event_id": extra["event_id"], "device": device, "job": job,
             "event_type": extra.get("event_type", "port_err_disabled"), "intf": extra.get("intf", ""),
             "ports": extra.get("ports", []), "mode": "manual" if extra.get("approved_by") else "auto"}
@@ -724,6 +764,10 @@ def main():
         sys.exit(0 if status in ("recovered", "dry_run", "not_errdisabled") else 1)
     policy = RemediationPolicy(yaml.safe_load(REMEDIATION_CFG.read_text(encoding="utf-8")), REMEDIATION_CFG, STATE_FILE)
     d = Detector(load_inventory(), policy, runner=runner)
+    cv = _sibling("change_verify")
+    verify = cv.load_config()
+    if verify.get("enabled"):                       # 2026-12-06 변경 작업 확인 (config/verify.yaml)
+        d.watcher = cv.ChangeWatcher([x for x in verify.get("devices") or [] if runner.can_login(x)], cv.settle_seconds())
     log(f"감지기 시작 — 장비 {len(d.by_ip)}대, 감시 파일 {EVENT_LOG}, 자동 복구 {'켜짐' if policy.cfg.get('enabled') else '꺼짐'}")
     def ticker():                                   # 보류한 bpduguard 판정을 1초마다
         while True:

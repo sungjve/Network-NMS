@@ -238,13 +238,15 @@ def prune(evidence_dir: Path, config: dict, now: datetime) -> int:
 
 # ---------------------------------------------------------------- Ansible
 
-def ansible_inventory(jobs: dict, inventory: dict) -> dict:
-    """No secret in here: user and password are looked up from the container environment."""
+def ansible_inventory(jobs: dict, inventory: dict, checker=None) -> dict:
+    """No secret in here: user and password are looked up from the container environment.
+    checker: command check, check_command() unless given (2026-12-06: config_backup.py passes its own 3-command allow-list)."""
+    checker = checker or check_command
     hosts = {}
     for device, commands in jobs.items():
         row = inventory[device]
         hosts[device] = {"ansible_host": row["source_ip"], "ansible_network_os": NETWORK_OS[row["os"]],
-                         "nms_commands": [check_command(c) for c in commands or ["show clock"]]}
+                         "nms_commands": [checker(c) for c in commands or ["show clock"]]}
         if row.get("port"):
             hosts[device]["ansible_port"] = int(row["port"])
         if row["os"] == "asa":
@@ -273,7 +275,7 @@ def split_telnet(text: str, commands: list[str], host: str) -> list[dict]:
 
 
 def run_ansible(jobs: dict, inventory: dict, config: dict, known_hosts: Path, credentials: dict, work_dir: Path | None = None,
-                playbook: str = "collect.yml", extra: dict | None = None) -> dict:
+                playbook: str = "collect.yml", extra: dict | None = None, checker=None) -> dict:
     """{device: {"results": [...], "msg": str} or {"error": str}}. Raw output only lives in a private temp directory."""
     # The container mounts this directory from the host, so a service with PrivateTmp must not use /tmp (work_dir is passed then).
     if work_dir:
@@ -281,7 +283,7 @@ def run_ansible(jobs: dict, inventory: dict, config: dict, known_hosts: Path, cr
     with tempfile.TemporaryDirectory(prefix="nms-collect-", dir=work_dir) as folder:
         work = Path(folder)
         (work / "out").mkdir()
-        (work / "inventory.json").write_text(json.dumps(ansible_inventory(jobs, inventory)), encoding="utf-8")
+        (work / "inventory.json").write_text(json.dumps(ansible_inventory(jobs, inventory, checker)), encoding="utf-8")
         (work / "extra.json").write_text(json.dumps(extra or {}), encoding="utf-8")
         name = f"nms-collect-{os.getpid()}-{secrets.token_hex(3)}"  # 2026-12-02: the detector runs jobs in parallel threads
         command = ["docker", "run", "--rm", "--name", name, "--network", "host", "--cap-drop", "ALL", "--read-only", "--tmpfs", "/tmp",

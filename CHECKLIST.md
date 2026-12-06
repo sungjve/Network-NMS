@@ -24,7 +24,7 @@
 | S SNMP | 10 | 3 | 2 | 1 | 4 |
 | N 알림·AI | 13 | 5 | 0 | 3 | 5 |
 | G Grafana 대시보드 | 19 | 5 | 0 | 3 | 11 |
-| **합계** | **116** | **20** | **2** | **20** | **74** |
+| **합계** | **121** | **23** | **2** | **20** | **76** |
 
 ## 권장 순서
 
@@ -163,6 +163,16 @@
 | N-11 | IOL SSH(`crypto key generate rsa`)와 ASA 9.1 enable 로그인 | 미확인 |
 | N-12 | 수집 출력을 넣은 GPT 판단 | 진행 중(2026-12-01 실호출 2회: 스키마 ok·규칙 위반 0·확정 없음. 출력이 잘려 멤버 상태를 못 본 경우 있음) |
 | N-13 | 감지기 MAC flap: IOS `SW_MATM-4-MACFLAP_NOTIF`("Host … in vlan N is flapping between port A and port B", Cisco 문서 형식)·NX-OS `L2FM_MAC_MOVE`("… moved from A to B", mac-move 알림을 켠 경우) 원문 | 미확인(NX-OS `L2FM_MAC_FLAP_DISABLE_LEARN`은 11-28~30 실제 원문 58건으로 확인, 포트 없음) |
+
+### 6-1) Ansible 정기 작업 (2026-12-06) — [INTEGRATION_CHECKLIST.md](INTEGRATION_CHECKLIST.md)
+
+| ID | 항목 | 상태 |
+|---|---|---|
+| B-1 | 정기 설정 백업 첫 PNET 실행(CC1·CC2·SRV1·SRV2 SSH, 1F1 telnet) | 확인(2026-12-06 16:42 PNET: 5대 ok, 49.9초, 해시·.env 비밀값 0건) |
+| B-2 | IOS 1F1 telnet으로 긴 show running-config 받기(PNET 실기 확인 필요) | 확인(2026-12-06: 1F1 running이 end로 끝남, startup·version 분리) |
+| B-3 | 매번 바뀌는 줄 목록(PNET 실기 확인 필요) | 확인(2026-12-06: NX-OS `!No configuration change since last restart` 추가 후 두 번째 실행 5대 same) |
+| B-4 | 변경 작업 전후 비교(사용자 시험) — 2026-12-06 기능 꺼 둠, 켤 때 확인 | 미확인 |
+| B-5 | `show mac address-table count` — 2026-12-06 기능 꺼 둠, 켤 때 확인·`show cdp neighbors` 출력 형식(PNET 실기 확인 필요) | 미확인 |
 
 ### 1. 확인 항목 — [GRAFANA_CHECKLIST.md](GRAFANA_CHECKLIST.md)
 

@@ -1,0 +1,42 @@
+---
+# Daily configuration backup (scripts/config_backup.py, 2026-12-06 user approved for CC1·CC2·SRV1·SRV2·1F1).
+# Read only: the three commands in nms_backup_allowed, plus plain show commands for the change check (2026-12-06).
+# collect.yml keeps refusing running-config.
+# The raw output only lives in the run's private work directory; config_backup.py masks it before anything is stored.
+- name: Read configuration for the backup
+  hosts: all
+  gather_facts: false
+  vars:
+    nms_backup_allowed: [show running-config, show startup-config, show version]
+  tasks:
+    - name: Refuse anything but the three backup commands and plain show commands
+      ansible.builtin.assert:
+        that:
+          - nms_commands | length > 0
+          # 2026-12-06: anything else must be a plain show command for the change check (change_verify.py)
+          - nms_commands | reject('in', nms_backup_allowed) | reject('match', '^show [A-Za-z0-9 ./_:-]+$') | list | length == 0
+          - nms_commands | reject('in', nms_backup_allowed) | select('search', '(?i)running-config|startup-config|tech-support') | list | length == 0
+        quiet: true
+
+    - name: Run the commands
+      ansible.netcommon.cli_command:
+        command: "{{ item }}"
+      loop: "{{ nms_commands }}"
+      register: nms_result
+      ignore_errors: true
+      ignore_unreachable: true
+      no_log: true
+
+    - name: Hand the output back
+      ansible.builtin.copy:
+        dest: "/work/out/{{ inventory_hostname }}.json"
+        mode: "0600"
+        content: >-
+          {{ {'results': (nms_result.results | default([])) | map('dict2items') | map('selectattr', 'key', 'in',
+              ['item', 'stdout', 'failed', 'msg', 'unreachable']) | map('list') | map('items2dict') | list,
+              'msg': nms_result.msg | default('')} | to_json }}
+      delegate_to: localhost
+      vars:
+        ansible_connection: local
+        ansible_become: false
+      no_log: true

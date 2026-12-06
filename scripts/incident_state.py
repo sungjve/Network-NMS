@@ -263,7 +263,7 @@ def resolve(db, incident_id: str) -> str:
 # ---------------------------------------------------------------- reconcile
 
 # 2026-11-27 (user decision): EEM lab simulations and "수집 경로 끊김" go to Discord only, never to the AI worker.
-AI_SKIP_KINDS = {"eem_test", "collection_path_lost"}
+AI_SKIP_KINDS = {"eem_test", "collection_path_lost", "change_verification"}  # 2026-12-06: change check = Discord only
 
 
 def reconcile(db, incidents: list[dict], now: datetime) -> dict:

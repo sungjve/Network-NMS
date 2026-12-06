@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make CHECKLIST.md, the one-page overview of every real-device check (2026-11-20).
 
-Reads the item tables of INTEGRATION_CHECKLIST.md (R/F/E/T/S/N) and GRAFANA_CHECKLIST.md (G) and writes ID, 항목 and
+Reads the item tables of INTEGRATION_CHECKLIST.md (R/F/E/T/S/N, B = Ansible scheduled jobs since 2026-12-06) and GRAFANA_CHECKLIST.md (G) and writes ID, 항목 and
 상태 per section with counts. The detail documents stay the source: change an item or its status there, then run
   python3 scripts/checklist_summary.py          (rewrite CHECKLIST.md)
   python3 scripts/checklist_summary.py --check  (exit 1 when CHECKLIST.md is out of date; tests run this check)

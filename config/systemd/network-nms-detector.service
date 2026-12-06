@@ -17,7 +17,8 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/root/Network_NMS/data/evidence /root/Network_NMS/data/remediation /root/Network_NMS/data/automation
+# 2026-12-06: data/verify (change check) and data/configs (backup taken with the post-change check)
+ReadWritePaths=/root/Network_NMS/data/evidence /root/Network_NMS/data/remediation /root/Network_NMS/data/automation /root/Network_NMS/data/verify /root/Network_NMS/data/configs
 
 [Install]
 WantedBy=multi-user.target

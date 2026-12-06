@@ -2,8 +2,9 @@
 
 네트워크 장비의 **Syslog·EEM·SNMP**를 한곳에 모으고, 흩어진 로그를 **하나의 장애 사건(Incident)** 으로 묶는다. 사건이 생기면 서버가 **Ansible로 장비에 접속해 읽기 전용 show 명령으로 진단**하고, **AI(GPT)** 가 원인 후보와 영향 범위를 정리해 **Discord에 사건마다 메시지 1개**로 알린다. 사용자 포트의 BPDU Guard 차단 한 가지만 **스스로 검증하며 자동 복구**하고, 나머지는 사람이 승인해야 바꾼다.
 
-> **상태 (2026-12-03)** — PNETLab 가상 토폴로지(장비 14대)에서 만든 실습 프로젝트이며, 실제 회사망에 연동한 것은 아니다.
+> **상태 (2026-12-06)** — PNETLab 가상 토폴로지(장비 14대)에서 만든 실습 프로젝트이며, 실제 회사망에 연동한 것은 아니다.
 > - 운영 중: 수집, 사건 묶기, Ansible 진단, AI 분석, Discord 알림, Grafana 대시보드 6개, BPDU Guard 자동 복구와 승인 복구.
+> - 2026-12-06 추가: 정기 설정 백업(PNET 5대 실행 확인, 매일 04:00 타이머는 아직 설치 안 함). 변경 작업 전후 비교는 만들었지만 실장비 미검증이라 꺼 둠.
 > - 확인하지 못한 것: EEM v2는 장비에 적용한 것으로 **가정**했다(실기 시험 T1~T10 미확인). 실기 원문으로 확인하지 못한 분류 규칙에는 `unverified_format`을 붙였다. 토폴로지 연결 표는 임시본이다(`verified=false`). 목록은 [CHECKLIST.md](CHECKLIST.md)에 있다.
 
 ## 한눈에 보기
@@ -69,6 +70,15 @@ systemd 유닛 원본은 [config/systemd/](config/systemd/)에 있고 `/etc/syst
 
 안전장치: 최근 10분 안에 사람이 설정을 바꿨으면 자동 복구하지 않는다. 같은 포트는 30분에 1번만 시도한다. 다시 막히면(`reblocked`) 멈추고 Discord에 "현장 확인 필요"를 보낸다. 정지 스위치 파일 하나로 모든 작업을 멈출 수 있다. 장비 계정·비밀번호는 새로 만들지 않고 기존 계정을 `.env`에서 읽는다. 상세는 [docs/technical-details.md](docs/technical-details.md) "L2 장애 자동 대응과 Ansible".
 
+## Ansible 정기 작업 (2026-12-06)
+
+| 기능 | 하는 일 | 상태 |
+|---|---|---|
+| 정기 설정 백업 ([scripts/config_backup.py](scripts/config_backup.py)) | CC1·CC2·SRV1·SRV2(SSH)·1F1(telnet)에서 `show running-config`·`show startup-config`·`show version`만 읽는다. 비밀값(계정 해시, SNMP community, HSRP 키 등)을 `***`로 가린 뒤, 바뀌었을 때만 서버에 0600 파일로 남긴다(종류별 30개). 매번 바뀌는 시각 줄은 비교에서 뺀다. AI·Discord·Loki로 보내지 않는다 | PNET 실측: 5대 49.9초, 두 번째 실행은 5대 모두 "같음"으로 새 파일 없음. 매일 04:00 타이머([config/systemd/](config/systemd/))는 설치 안 함 |
+| 변경 작업 전후 비교 ([scripts/change_verify.py](scripts/change_verify.py)) | 사람이 설정을 바꾸면 마지막 변경 10분 뒤 vPC·Port-channel·HSRP·CDP·MAC 수를 다시 읽어 작업 전과 다른 점만 Discord에 알린다. 되돌리지 않는다 | 가짜 장비 시험까지. 실장비 미검증이라 **꺼 둠**(config/verify.yaml `enabled: false`) |
+
+실행: `python3 scripts/config_backup.py plan`(장비 접속 없음) · `run` · `show CC1`. 실패하거나 못 읽은 장비는 "변경 없음"이 아니라 unreachable/failed/missing으로 남긴다. 상세는 [docs/technical-details.md](docs/technical-details.md) "Ansible 정기 작업".
+
 ## Grafana 대시보드
 
 [scripts/grafana_dashboards.py](scripts/grafana_dashboards.py)가 inventory·토폴로지 표로 provisioning JSON([config/grafana/provisioning/dashboards/](config/grafana/provisioning/dashboards/))을 만든다. 화면에서 고친 내용은 저장되지 않으므로, 바꿀 때는 생성기를 고친 뒤 다시 실행한다.
@@ -128,7 +138,7 @@ docker build -t network-nms-ansible:1 ansible/   # 감지기·증거 수집용 A
 ## 시험
 
 ```bash
-python3 -m unittest discover -s tests        # 합성 테스트 514개 (외부 서비스·장비 불필요)
+python3 -m unittest discover -s tests        # 합성 테스트 563개 (외부 서비스·장비 불필요)
 python3 scripts/ansible_selftest.py          # 가짜 장비로 Ansible 경로 시험
 python3 scripts/simulate.py                  # 장애 시나리오(scenarios/*.yaml) 재현 → 기대 결과 비교
 python3 scripts/verify_dashboards.py network && python3 scripts/verify_dashboards.py synthetic
@@ -141,7 +151,7 @@ python3 scripts/verify_dashboards.py network && python3 scripts/verify_dashboard
 | 경로 | 내용 |
 |---|---|
 | `scripts/` | 사건 처리기·상태·AI·알림·사건 이력, 감지기·증거 수집·승인 복구 페이지, 생성기(대시보드·Syslog·SNMP·EEM), 시뮬레이터, 검증 도구 |
-| `ansible/` | Ansible 이미지(Dockerfile)와 플레이북(수집, telnet 수집, 포트 복구) |
+| `ansible/` | Ansible 이미지(Dockerfile)와 플레이북(수집, telnet 수집, 포트 복구, 설정 백업 SSH·telnet) |
 | `tests/` | unittest. `tests/reference/`는 처리 구조 변경 전 고정 기준본, `tests/ansible_fake/`는 가짜 장비 |
 | `config/` | Alloy·Loki·Grafana·rsyslog·Telegraf·chrony·systemd 원본, 토폴로지·별칭·VRF, AI·알림·수집 명령·자동 복구 설정 |
 | `scenarios/` | 장애 시뮬레이터 시나리오 |
@@ -152,7 +162,7 @@ python3 scripts/verify_dashboards.py network && python3 scripts/verify_dashboard
 
 | 지금 기준 문서 | 내용 |
 |---|---|
-| [docs/technical-details.md](docs/technical-details.md) | 분류 규칙, 토폴로지 묶기, SNMP 근거, 상태 영속화, 처리 구조, AI·Discord, 대시보드, 감지기·자동 복구·NMS 6 |
+| [docs/technical-details.md](docs/technical-details.md) | 분류 규칙, 토폴로지 묶기, SNMP 근거, 상태 영속화, 처리 구조, AI·Discord, 대시보드, 감지기·자동 복구·NMS 6, 정기 설정 백업·변경 비교 |
 | [docs/ansible-design.md](docs/ansible-design.md) | Ansible 설계(접속 방식, 장비별 사전 설정, 결정 사항, 켜는 순서) |
 | [docs/records/metrics-2026-12-02.md](docs/records/metrics-2026-12-02.md) | 실측 수치(측정·재생·가정 구분) |
 | [CHECKLIST.md](CHECKLIST.md) | 실기 확인 항목 요약(원본은 [INTEGRATION_CHECKLIST.md](INTEGRATION_CHECKLIST.md)·[GRAFANA_CHECKLIST.md](GRAFANA_CHECKLIST.md), `scripts/checklist_summary.py`로 생성) |
@@ -168,7 +178,7 @@ python3 scripts/verify_dashboards.py network && python3 scripts/verify_dashboard
 ## 보안·운영 원칙
 
 - 비밀값(Grafana·InfluxDB 암호와 토큰, SNMP community, OpenAI 키, Discord webhook, 장비 계정)은 `.env`에만 둔다. 출력·로그·AI payload·문서에 남기지 않는다. 수집한 show 출력의 비밀값은 저장 전에 가린다.
-- Ansible은 config/collect.yaml의 show 명령만 실행한다(running-config·tech-support 금지). 설정을 바꾸는 것은 BPDU Guard 포트 복구 플레이북 하나뿐이다.
+- Ansible은 config/collect.yaml의 show 명령만 실행한다(running-config·tech-support 금지). 예외는 정기 설정 백업의 세 명령(`show running-config`·`show startup-config`·`show version`, 2026-12-06 승인)뿐이고 플레이북 assert로 막는다. 설정을 바꾸는 것은 BPDU Guard 포트 복구 플레이북 하나뿐이다.
 - 승인 복구 페이지는 자격증명을 받지 않고 요청 파일에 한 줄만 쓴다. 실행은 감지기가 다시 검증한 뒤에만 한다.
 - Discord 메시지는 `allowed_mentions`를 막는다. 합성 사건은 `[SYNTHETIC]`로 표시한다.
 - NetFlow·SPAN 기반 IP·포트별 통신 분석은 범위 밖이다(인터페이스 단위 트래픽만 본다).
@@ -178,5 +188,5 @@ python3 scripts/verify_dashboards.py network && python3 scripts/verify_dashboard
 1. EEM v2 장비 적용과 실기 시험(T1~T10), `unverified_format` 규칙 확정([CHECKLIST.md](CHECKLIST.md)).
 2. ASAv11/12 진단 접속 방법 결정(지금은 "로그인 정보 없음"으로 끝남).
 3. 토폴로지 담당 팀원의 완성본으로 `topology-links.csv` 교체(`verified=true`).
-4. 새 장비 온보딩(1F3), 정기 show run 저장·비교(Ansible B).
+4. 새 장비 온보딩(1F3). 정기 설정 백업 타이머 설치 여부 결정, 변경 작업 전후 비교 실장비 시험(INTEGRATION_CHECKLIST B-4·B-5) 뒤 켜기, 의심 단말 위치 추적(보류).
 5. 사건 처리기 속도 3단계(사건 조립을 두 번 도는 부분).

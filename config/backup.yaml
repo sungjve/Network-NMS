@@ -1,0 +1,26 @@
+# Daily configuration backup (scripts/config_backup.py, 2026-12-06 user approved). Read only: exactly the three commands below.
+# Login, image and telnet devices come from config/collect.yaml (one place for the account names and the image).
+# Nothing here goes to the AI, Discord or Loki. Masked files only, data/configs/<device>/<KST time>-<kind>.txt (0600).
+enabled: true
+devices: [CC1, CC2, SRV1, SRV2, 1F1]     # 2026-12-06: the devices that accept a login now (Nexus SSH, 1F1 telnet)
+commands:
+  nxos: [show running-config, show startup-config, show version]
+  ios: [show running-config, show startup-config, show version]
+keep_per_kind: 30                        # per device and kind (running / startup / version), oldest removed first
+stop_disk_percent: 95                    # no login at all above this
+run_timeout_sec: 300
+# Lines that change on every read without a configuration change. Ignored when deciding "changed" (still kept in the file).
+ignore_lines:
+  - '^!Time:'
+  - '^!Running configuration last done at:'
+  - '^!Startup config saved at:'
+  - '^!Command: show (running|startup)-config'
+  - '^Building configuration'
+  - '^Current configuration : \d+ bytes'
+  - '^Using \d+ out of \d+ bytes'
+  - '^! Last configuration change at'
+  - '^! NVRAM config last updated at'
+  - '^!\s?No configuration change since last restart'
+  - '^ntp clock-period'
+  - '(?i)uptime is'
+  - '^\s*Kernel uptime'

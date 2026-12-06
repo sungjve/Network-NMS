@@ -19,7 +19,7 @@ class ChecklistSummaryTest(unittest.TestCase):
         ids = [i["id"] for i in items]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(all(i["status"] and i["item"] for i in items))
-        self.assertEqual({i[0] for i in ids}, {"R", "F", "E", "T", "S", "N", "G"})
+        self.assertEqual({i[0] for i in ids}, {"R", "F", "E", "T", "S", "N", "B", "G"})
 
     def test_checklists_live_at_the_top_and_links_resolve(self):
         for name in ("CHECKLIST.md", "INTEGRATION_CHECKLIST.md", "GRAFANA_CHECKLIST.md"):
