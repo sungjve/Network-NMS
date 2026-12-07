@@ -25,3 +25,6 @@ __pycache__/
 
 # 개인 문서(면접 준비용) — 공개하려면 이 줄을 지운다
 docs/interview-brief.md
+
+# 공개 데모 스냅샷 빌드 산출물 (이미지로만 배포)
+demo/build/

@@ -1614,3 +1614,19 @@ Loki push 시험은 운영 Loki에 기록이 남으므로 이번에는 하지 �
 - 화면에서 찾아 고친 것: 제목이 "FNX config_verify", 영향 대상이 "FNX config_verify — down"으로 나옴(포트가 없는 사건인데 down처럼 읽힘) → notify_discord에서 change_verification은 제목에 범위를 빼고 영향 대상 칸을 생략, AI 제외 문구에 "변경 작업 확인" 추가. 시험 test_discord_message_reads_as_a_change_check 추가(전체 563 OK). 백업 backups/pre-change-notify-2026-12-06/.
 - 17:17 사용자 결정 "C끄자": config/verify.yaml `enabled: false`(백업 backups/pre-change-notify-2026-12-06/verify.yaml), 감지기 재시작(active, 변경 감시 없음). 매일 백업도 상태 명령을 싣지 않음(설정 백업 세 명령만). 코드·시험은 그대로 둠. 다시 켜기: `enabled: true` + `sudo systemctl restart network-nms-detector`, 그다음 INTEGRATION_CHECKLIST B-4·B-5.
 - 사고: 임시 웹서버(127.0.0.1:8765)를 끄려다 `fuser -k 8765/tcp`가 같은 포트(172.18.0.1:8765)의 Virtualization_NMS incident-api 컨테이너 프로세스도 종료 → Docker unless-stopped로 17:12:47 자동 재시작, 실행·대기 확인. 이후 포트 기준 kill 금지, PID로만.
+
+## 2026-12-07 Zabbix 7.0 LTS 실습 스택 추가 (사용자 요청 "자빅스 기본 기능 다 넣어서")
+- 변경 파일: zabbix/compose.yaml, zabbix/provision.py, zabbix/README.md, zabbix/.env(0600, Git 제외, Zabbix DB 암호만 — 장비 계정 아님). 기존 compose·스크립트·타이머는 건드리지 않음.
+- 별도 프로젝트 network-nms-zabbix(postgres 16, server/web/agent2 7.0.32). 웹 192.168.0.8:8080, server 10051은 127.0.0.1만, agent2는 172.30.50.1:10050(zbx 브리지)만 수신.
+- provision.py: 장비 14대(SNMPv2 {$SNMP_COMMUNITY} 비밀 매크로 + Cisco IOS/Nexus 9000/ASAv 템플릿 + ICMP Ping), Network-NMS-Server(Linux active + Docker agent2), 그룹 6개, 맵(노드 15·링크 25, topology-links.csv), 대시보드 "Network NMS", Discord 액션(꺼짐, Webhook 미설정). 2회 실행 → 15 updated(멱등) 확인.
+- 검증(운영망 시험): 서버 agent 가용·항목 931개 수집 확인. 장비 14대는 ping·SNMP 모두 실패 — 같은 시각 호스트 ping 실패·ARP FAILED·Telegraf SNMP timeout으로 PNET 장비망 미도달 상태(Zabbix 원인 아님). PNET 복구 후 재확인 필요.
+- 남은 문제: Zabbix Admin 기본 암호(zabbix) 변경 필요, 장비 데이터 수집 실확인, 템플릿 트리거와 기존 사건 알림 중복 여부 판단.
+
+## 2026-12-07 공개 데모 스냅샷 (Docker, GHCR)
+- 사용자 결정: GHCR 이미지 배포, 최근 7일, 가상화 파트 로그 제외, Grafana 대시보드 6개만(Zabbix·승인 웹 제외).
+- 변경 파일: demo/export_snapshot.py · import_loki.py · build_images.sh · push_images.sh · compose.yaml · README.md · loki/ · influxdb/ · grafana/, README.md("데모로 바로 보기" 절), .gitignore(demo/build/). 운영 compose·생성기·대시보드 원본·타이머는 그대로.
+- 추출(운영 데이터 읽기만): 기간 2026-11-30T01:18:30Z ~ 2026-12-07T01:18:30Z. Loki network 477,773 / incident_summary 58,328 / automation 1,279줄(virtualization·probe·environment=test 제외), InfluxDB network-snmp 75,570,111점(export-lp). .env 비밀값 7종·Webhook·API 키 패턴 검사 0건. Grafana DB는 복사하지 않고 provisioning에서 다시 만듦(데모 계정 admin/nms-demo, 익명 Viewer, Influx 토큰은 데모 공개값).
+- 데모 대시보드 변환: 시간 범위를 스냅샷 기간으로 고정, 자동 새로고침 끔, timeFrom/timeShift 제거, `range(start: -Nm)` → 대시보드 범위, 승인 웹(3001) 링크 제거.
+- 이미지: ghcr.io/sungjve/network-nms-demo-{loki,influxdb,grafana}:2026-12-07(+latest), 고유 레이어 70/173/474MB. 아직 push 안 함(사용자가 실행).
+- 검증(합성 아닌 운영 데이터 복사본, 로컬 127.0.0.1:3300): 데이터소스 2개 OK, 익명 대시보드 6개, verify_dashboards 정상 40 · No data 12 · 오류 0(첫 실행 오류 1건은 Loki 30초 제한 → 데모 Loki/Grafana timeout 300s로 해결). No data는 선택 사건 패널·NMSDIAG(원래 0건)이며, 검증기가 변수 값을 시간 범위 없이 조회하는 한계 — 브라우저 화면에서는 사건 선택·요약·타임라인 표시 확인. 트래픽 화면은 같은 기간 운영 화면과 동일함을 캡처로 비교.
+- 남은 문제: GHCR push·패키지 Public 전환, 다른 PC에서 pull 후 실행 확인, "마지막 수신 후 경과" 값은 시간이 지날수록 커짐.

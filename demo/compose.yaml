@@ -1,0 +1,25 @@
+# Network_NMS 데모 스냅샷 — 운영 데이터 최근 7일을 담은 읽기 전용 재현 환경
+# 실행:  docker compose up -d   →  http://localhost:3000
+name: network-nms-demo
+
+services:
+  loki:
+    image: ghcr.io/sungjve/network-nms-demo-loki:${NMS_DEMO_TAG:-latest}
+    restart: unless-stopped
+    networks: [demo]
+
+  influxdb:
+    image: ghcr.io/sungjve/network-nms-demo-influxdb:${NMS_DEMO_TAG:-latest}
+    restart: unless-stopped
+    networks: [demo]
+
+  grafana:
+    image: ghcr.io/sungjve/network-nms-demo-grafana:${NMS_DEMO_TAG:-latest}
+    restart: unless-stopped
+    depends_on: [loki, influxdb]
+    ports:
+      - "${NMS_DEMO_PORT:-3000}:3000"
+    networks: [demo]
+
+networks:
+  demo: {}

@@ -7,6 +7,17 @@
 > - 2026-12-06 추가: 정기 설정 백업(PNET 5대 실행 확인, 매일 04:00 타이머는 아직 설치 안 함). 변경 작업 전후 비교는 만들었지만 실장비 미검증이라 꺼 둠.
 > - 확인하지 못한 것: EEM v2는 장비에 적용한 것으로 **가정**했다(실기 시험 T1~T10 미확인). 실기 원문으로 확인하지 못한 분류 규칙에는 `unverified_format`을 붙였다. 토폴로지 연결 표는 임시본이다(`verified=false`). 목록은 [CHECKLIST.md](CHECKLIST.md)에 있다.
 
+## 데모로 바로 보기 (Docker)
+
+장비 없이도 Grafana 화면 6개를 그대로 열어 볼 수 있다. 운영 서버의 **2026-11-30 ~ 12-07 7일치** 데이터(장비 Syslog 47만 줄, 사건·AI 분석 기록, Ansible 작업 기록, SNMP 수치)를 이미지에 담은 읽기 전용 스냅샷이다.
+
+```bash
+curl -O https://raw.githubusercontent.com/sungjve/Network-NMS/main/demo/compose.yaml
+docker compose up -d        # → http://localhost:3000 (로그인 없이 보기)
+```
+
+장비와 연결되지 않아 새 데이터는 들어오지 않는다. 자세한 내용은 [demo/README.md](demo/README.md).
+
 ## 한눈에 보기
 
 | 단계 | 하는 일 | 근거 |

@@ -1,0 +1,84 @@
+# Network_NMS — Zabbix 7.0 LTS 실습 스택 (기존 network-nms 스택과 분리된 별도 프로젝트)
+# 실행:  cd zabbix && docker compose up -d && python3 provision.py
+# 중지:  docker compose down        (데이터는 ./data 에 남는다)
+name: network-nms-zabbix
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      retries: 10
+    networks: [zbx]
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-7.0-latest
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      DB_SERVER_HOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: Asia/Seoul
+      ZBX_STARTPINGERS: "2"
+      ZBX_STARTPOLLERS: "10"
+      ZBX_STARTSNMPTRAPPER: "0"
+      ZBX_CACHESIZE: 128M
+    ports:
+      - 127.0.0.1:10051:10051/tcp     # 호스트 agent2 의 active check 용 (외부 미공개)
+    volumes:
+      - ./data/server/alertscripts:/usr/lib/zabbix/alertscripts
+    networks: [zbx]
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
+    restart: unless-stopped
+    depends_on: [zabbix-server]
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      DB_SERVER_HOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      PHP_TZ: Asia/Seoul
+    ports:
+      - ${ZABBIX_WEB_BIND_IP}:${ZABBIX_WEB_PORT}:8080/tcp
+    networks: [zbx]
+
+  # NMS 서버 자체(CPU·메모리·디스크·네트워크·Docker 컨테이너) 감시용 agent.
+  # 호스트 네트워크에서 동작하고, 수동 체크는 zbx 브리지 게이트웨이(172.30.50.1)로만 받는다.
+  zabbix-agent:
+    image: zabbix/zabbix-agent2:alpine-7.0-latest
+    restart: unless-stopped
+    depends_on: [zabbix-server]
+    network_mode: host
+    pid: host
+    privileged: true
+    user: root
+    environment:
+      ZBX_HOSTNAME: Network-NMS-Server
+      ZBX_SERVER_HOST: ""
+      ZBX_PASSIVESERVERS: 172.30.50.0/24
+      ZBX_ACTIVESERVERS: 127.0.0.1:10051
+      ZBX_LISTENIP: 172.30.50.1
+      TZ: Asia/Seoul
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+networks:
+  zbx:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.50.0/24
+          gateway: 172.30.50.1

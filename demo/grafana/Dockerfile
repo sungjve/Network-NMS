@@ -1,0 +1,14 @@
+FROM grafana/grafana:13.2.1
+ENV GF_AUTH_ANONYMOUS_ENABLED=true \
+    GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \
+    GF_USERS_VIEWERS_CAN_EDIT=true \
+    GF_USERS_ALLOW_SIGN_UP=false \
+    GF_SECURITY_ADMIN_USER=admin \
+    GF_SECURITY_ADMIN_PASSWORD=nms-demo \
+    GF_DATE_FORMATS_DEFAULT_TIMEZONE=Asia/Seoul \
+    GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/provisioning/dashboards/nms-overview.json \
+    GF_ANALYTICS_REPORTING_ENABLED=false \
+    GF_ANALYTICS_CHECK_FOR_UPDATES=false \
+    GF_PLUGINS_PREINSTALL_DISABLED=true \
+    GF_DATAPROXY_TIMEOUT=300
+COPY provisioning/ /etc/grafana/provisioning/
